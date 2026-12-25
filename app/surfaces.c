@@ -36,6 +36,14 @@ static const char world[]=HEADER
 "}else if(k==2){"
 "c*=.83+.24*hash(vec2(floor(q.x*4)))+.045*sin(q.x*88+sin(q.y*5));"
 "if(fract(q.x*4)<.035)c*=.52;"
+"}else if(k==7){"
+"c*=.93+.055*sin(q.y*13+2*sin(q.x*4))+.19*grain;"
+"}else if(k==8){"
+"vec2 t=q*13; c*=.64+.65*hash(floor(t))+.15*grain;"
+"c*=1.-.24*smoothstep(.35,.52,length(fract(t)-.5));"
+"}else if(k==9){"
+"float wave=sin(q.y*21+2*sin(q.x*6)+sin(q.x*15));"
+"c+=vec3(.11,.16,.17)*smoothstep(.72,1.,wave)+.045*sin(q.x*14+q.y*25);"
 "}"
 "float sun=max(0.,dot(n,normalize(vec3(-.5,.85,.4))));"
 "c=(c+grain*.034)*(.84+.42*sun);"
@@ -168,8 +176,25 @@ static void ramp_face(const strike_level_box *b,Color tint)
 }
 
 /* Разметка относительно линии старта z=23. Декор лежит на поверхностях. */
-static void range_paint(void)
+static void range_paint(const strike_level *level)
 {
+    for(size_t i=0;i<level->patch_count;i++){
+        const strike_floor_patch *f=level->patches+i;
+        Color surface={167,174,177,254};
+        switch(f->material){
+        case STRIKE_MAT_METAL:surface=(Color){96,127,146,252};break;
+        case STRIKE_MAT_WOOD:surface=(Color){179,122,73,253};break;
+        case STRIKE_MAT_SAND:surface=(Color){218,182,117,248};break;
+        case STRIKE_MAT_GRAVEL:surface=(Color){115,110,102,247};break;
+        case STRIKE_MAT_WATER:surface=(Color){43,124,145,246};break;
+        default:break;
+        }
+        float x=.5f*(f->x0+f->x1),z=.5f*(f->z0+f->z1);
+        DrawPlane((Vector3){x,.003f,z},(Vector2){f->x1-f->x0,f->z1-f->z0},surface);
+        Color line={247,176,49,255};
+        DrawPlane((Vector3){f->x0,.006f,z},(Vector2){.08f,f->z1-f->z0},line);
+        DrawPlane((Vector3){f->x1,.006f,z},(Vector2){.08f,f->z1-f->z0},line);
+    }
     const Color yellow={255,178,38,255},white={228,237,239,255},navy={32,65,91,255};
     for(int i=1;i<=5;i++){
         float z=23-10*(float)i;
@@ -219,7 +244,7 @@ void strike_draw_level(const strike_level *level,Shader shader)
         return;
     }
     if(level->map_id==STRIKE_MAP_FOUNDRY)foundry_landmarks();
-    if(level->map_id==STRIKE_MAP_RANGE)range_paint();
+    if(level->map_id==STRIKE_MAP_RANGE)range_paint(level);
     DrawPlane((Vector3){0,-.015f,0},(Vector2){64,64},(Color){146,147,143,249});
     for(size_t i=0;i<level->box_count;i++){
         const strike_level_box *b=&level->boxes[i];

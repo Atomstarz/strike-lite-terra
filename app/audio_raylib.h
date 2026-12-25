@@ -9,7 +9,6 @@ extern "C" {
 #endif
 
 typedef struct strike_raylib_audio {
-    void *sounds[STRIKE_SOUND_COUNT];
     bool initialized;
 } strike_raylib_audio;
 

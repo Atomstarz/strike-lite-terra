@@ -81,12 +81,13 @@ static void recoil_pattern_test(void)
 static void armor_depletion_test(strike_match_runtime *r)
 {
     strike_player *p=&r->player;
-    strike_enemy *e=r->enemies;
+    strike_enemy *e=&r->enemies[4]; /* Вражеская команда в 5x5. */
+    assert(e->team!=(int)r->match.player_team);
     float armor[]={0,1,39,40,100};
     for(size_t i=0;i<5;i++){
         p->hp=e->hp=100;
         p->armor=e->armor=armor[i];
-        assert(!strike_match_runtime_apply_hit(r,0,80,1,e->pos,.5f,HIT_CHEST));
+        assert(!strike_match_runtime_apply_hit(r,0,80,e->id,e->pos,.5f,HIT_CHEST));
         assert(!strike_match_runtime_apply_hit(r,e->id,80,0,p->pos,.5f,HIT_CHEST));
         assert(p->hp==20+fminf(armor[i],40) && e->hp==p->hp);
         assert(p->armor==fmaxf(0,armor[i]-40) && e->armor==p->armor);
@@ -97,7 +98,7 @@ static void armor_depletion_test(strike_match_runtime *r)
         p->armor=i==2?100:(float)i;
         p->helmet=true;
         float raw=strike_hit_damage(ak,HIT_HEAD,10);
-        assert(!strike_match_runtime_apply_hit(r,0,raw,1,e->pos,ak->armor_pen,HIT_HEAD));
+        assert(!strike_match_runtime_apply_hit(r,0,raw,e->id,e->pos,ak->armor_pen,HIT_HEAD));
         printf("АК 10 м, шлем, броня %.0f, урон %.3f\n",i==2?100.0:(double)i,200-p->hp);
         assert(fabsf(200-p->hp-(i==2?raw*ak->armor_pen:raw-(float)i))<.001f);
     }
@@ -109,7 +110,7 @@ static void helmet_damage_test(strike_match_runtime *r)
         p->hp=p->armor=100;
         p->helmet=h!=0;
         bool protected=i!=HIT_LEG_L && i!=HIT_LEG_R && (i!=HIT_HEAD || h);
-        assert(!strike_match_runtime_apply_hit(r,0,60,1,p->pos,.5f,(strike_hitgroup)i));
+        assert(!strike_match_runtime_apply_hit(r,0,60,r->enemies[4].id,p->pos,.5f,(strike_hitgroup)i));
         assert(p->hp==(protected?70:40) && p->armor==(protected?70:100));
     }
 }
@@ -165,7 +166,7 @@ static void gear_test(strike_match_runtime *r)
     assert(strike_match_runtime_try_buy(r,STRIKE_BUY_HELMET)==STRIKE_BUY_OK);
     assert(p->helmet && p->armor==100 && !r->player_wallet.money);
     strike_match_runtime_update(r,6,false,false,false);
-    assert(!strike_match_runtime_apply_hit(r,0,80,1,p->pos,.5f,HIT_CHEST));
+    assert(!strike_match_runtime_apply_hit(r,0,80,r->enemies[4].id,p->pos,.5f,HIT_CHEST));
     assert(strike_match_session_end_round(&r->match,STRIKE_TEAM_ATTACK,"test"));
     strike_match_runtime_update(r,2,false,false,false);
     assert(p->helmet && p->armor==60 && p->hp==100);
@@ -173,7 +174,7 @@ static void gear_test(strike_match_runtime *r)
     assert(strike_match_runtime_try_buy(r,STRIKE_BUY_FULL)==STRIKE_BUY_OK);
     assert(p->armor==100 && p->helmet && r->player_wallet.money==balance-260);
     strike_match_runtime_update(r,6,false,false,false);
-    assert(strike_match_runtime_apply_damage(r,0,200,1,p->pos,1));
+    assert(strike_match_runtime_apply_damage(r,0,200,r->enemies[4].id,p->pos,1));
     assert(strike_match_session_end_round(&r->match,STRIKE_TEAM_DEFEND,"test"));
     strike_match_runtime_update(r,2,false,false,false);
     assert(!p->helmet && !p->armor);

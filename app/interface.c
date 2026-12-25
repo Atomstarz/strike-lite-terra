@@ -1,4 +1,5 @@
 #include "interface.h"
+#include "Game/sound_scene.h"
 #include "Engine/profile.h"
 #include "rlgl.h"
 #include <math.h>
@@ -81,8 +82,6 @@ static void launch(canvas *c,strike_game_loop *g,int mode)
     bool range=mode==STRIKE_MAP_RANGE;
     if(range || mode==STRIKE_MAP_BOXES)g->runtime.settings.map=mode;
     g->buy_open=false;
-    g->jump_latch=false;
-    g->fixed_accumulator=0;
     if(!strike_game_loop_start_match(g)){g->quit_requested=true;return;}
     if(range)strike_game_loop_set_buy_open(g,true);
     c->ui->page=0;
@@ -226,8 +225,8 @@ static void options(canvas *c,strike_game_loop *g)
     sl_ui *u=c->ui;
     strike_settings *s=&g->settings;
     DrawRectangle(96,118,1088,535,ink);
-    const char *names[]={"Управление и звук","Прицел","Графика","Матч"};
-    for(int k=0;k<4;k++)if(button(c,132+256*k,151,247,49,names[k],u->tab==k))u->tab=k;
+    const char *names[]={"Управление","Прицел","Графика","Матч","Звук"};
+    for(int k=0;k<5;k++)if(button(c,132+205*k,151,197,49,names[k],u->tab==k))u->tab=k;
     if(u->tab==0){
         if(button(c,679,544,436,52,"Назначить клавиши",true))bind_begin(u,s);
         s->sensitivity=slider(c,155,242,"Чувствительность",s->sensitivity,.1f,8,.05f);
@@ -275,6 +274,20 @@ static void options(canvas *c,strike_game_loop *g)
         }
         if(button(c,675,421,444,49,"Лёгкий режим освещения и моделей",s->quality==0))s->quality=s->quality?0:2;
         label(c,675,488,16,muted,"Разрешение, VSync и MSAA после перезапуска");
+    }else if(u->tab==4){
+        s->volume=slider(c,155,242,"Общая громкость",s->volume,0,1,.01f);
+        if(IsAudioDeviceReady())SetMasterVolume(s->volume);
+        s->volume_steps=slider(c,155,334,"Шаги и прыжки",s->volume_steps,0,1,.01f);
+        s->volume_weapons=slider(c,155,426,"Оружие",s->volume_weapons,0,1,.01f);
+        s->volume_objectives=slider(c,679,242,"Бомба",s->volume_objectives,0,1,.01f);
+        s->volume_ui=slider(c,679,334,"Интерфейс",s->volume_ui,0,1,.01f);
+        label(c,679,432,18,muted,"Проверить шаги в наушниках");
+        if(button(c,679,467,211,48,"Слева",false))
+            sl_emit(g,STRIKE_SOUND_STEP_CONCRETE,.77f,1,.06f);
+        if(button(c,904,467,211,48,"Справа",false))
+            sl_emit(g,STRIKE_SOUND_STEP_CONCRETE,.77f,1,.94f);
+        if(button(c,679,564,436,54,"Сбросить громкость категорий",false))
+            s->volume_steps=s->volume_weapons=s->volume_objectives=s->volume_ui=1;
     }else{
         s->ally_bots=(int)slider(c,155,235,"Союзники",(float)s->ally_bots,0,4,1);
         s->enemy_bots=(int)slider(c,155,320,"Соперники",(float)s->enemy_bots,2,5,1);

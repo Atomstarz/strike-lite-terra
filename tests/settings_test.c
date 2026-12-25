@@ -37,6 +37,10 @@ static void test_round_trip(void)
     saved.vsync = true;
     saved.fov = 103.5f;
     saved.volume = 0.37f;
+    saved.volume_steps=.4f;
+    saved.volume_weapons=.7f;
+    saved.volume_objectives=.9f;
+    saved.volume_ui=0;
     saved.cross_gap = -2;
     saved.difficulty = 2;
     saved.enemy_bots = 3;
@@ -85,6 +89,8 @@ static void test_clamping(void)
     assert(loaded.res_w == 3840 && loaded.res_h == 600);
     assert(loaded.display_mode == 2 && loaded.fullscreen);
     assert(loaded.fov == 110.0f && loaded.volume == 0.0f);
+    assert(loaded.volume_steps==1 && loaded.volume_weapons==1 &&
+           loaded.volume_objectives==1 && loaded.volume_ui==1);
     assert(loaded.max_fps == 1000);
     assert(loaded.cross_size == 20 && loaded.cross_thick == 1 && loaded.cross_gap == -4);
     assert(loaded.enemy_bots == 5 && loaded.rule_core_hp == 100 && loaded.mp_port == 1024);

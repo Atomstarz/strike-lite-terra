@@ -9,7 +9,7 @@
 #include "Movement/movement_config.h"
 
 struct event_log {
-    int counts[7];
+    int counts[STRIKE_OBJECTIVE_EVENT_COUNT];
     float last_value;
 };
 
@@ -87,6 +87,7 @@ static void test_bomb_plant_and_defuse(void)
     assert(f.objectives.bomb_state == STRIKE_BOMB_PLANTED);
     assert(f.match.bomb_was_planted);
     assert(f.wallet.money == 1100);
+    assert(f.events.counts[STRIKE_OBJECTIVE_PLANT_STARTED]==1);
     assert(f.events.counts[STRIKE_OBJECTIVE_BOMB_PLANTED] == 1);
 
     f.enemies[0].pos = f.objectives.bomb_position;
@@ -96,6 +97,7 @@ static void test_bomb_plant_and_defuse(void)
     assert(f.match.phase == STRIKE_MATCH_ROUND_END);
     assert(f.match.round_winner == STRIKE_TEAM_DEFEND);
     assert(f.enemies[0].money == 1100);
+    assert(f.events.counts[STRIKE_OBJECTIVE_DEFUSE_STARTED]==1);
     assert(f.events.counts[STRIKE_OBJECTIVE_BOMB_DEFUSED] == 1);
     assert(f.events.counts[STRIKE_OBJECTIVE_BOMB_BEEP] >= 1);
     fixture_destroy(&f);

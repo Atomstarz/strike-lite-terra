@@ -50,7 +50,14 @@ typedef struct strike_runtime_event {
 typedef void (*strike_runtime_event_fn)(void *context,
                                         const strike_runtime_event *event);
 
+typedef struct strike_boost {
+    size_t slot; /* Индекс + 1, ноль означает отсутствие опоры. */
+    float wait;
+    bool mounted;
+} strike_boost;
+
 typedef struct strike_match_runtime {
+    strike_boost boost;
     strike_settings settings;
     strike_match_rules rules;
     strike_match_session match;
@@ -81,6 +88,12 @@ typedef struct strike_match_runtime {
     strike_runtime_event_fn event_callback;
     void *event_context;
 } strike_match_runtime;
+
+int strike_boost_request(strike_match_runtime *r);
+void strike_boost_cancel(strike_match_runtime *r);
+void strike_boost_tick(strike_match_runtime *r,float dt);
+void strike_boost_contact(strike_match_runtime *r,mv_vec3 old,float radius,float height,
+                          mv_move_result *move);
 
 bool strike_match_runtime_sell(strike_match_runtime *runtime,int item);
 int strike_refund_price(const strike_match_runtime *runtime,int item);

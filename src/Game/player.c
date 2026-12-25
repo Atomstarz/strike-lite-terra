@@ -112,6 +112,7 @@ void strike_player_reset(strike_player *player, mv_vec3 spawn_position)
     player->noise = 0.0f;
     player->walk_held = false;
     player->scoped = false;
+    player->scope_remaining=0;
     player->frozen = false;
     for (i = 0; i < player->weapon_count; ++i) strike_weapon_refill(&player->weapons[i]);
 
@@ -158,6 +159,8 @@ void strike_player_switch_to(strike_player *player, int index)
             strike_weapon_cancel_inspect(current);
         }
     }
+    player->scoped=false;
+    player->scope_remaining=0;
     player->current = index;
     strike_weapon_equip(&player->weapons[index]);
 }
@@ -240,7 +243,12 @@ float strike_player_spread_degrees(const strike_player *player)
         penalty*=1+.20f*run*run;
     }
     spread=definition->base_spread*player->base_scale;
-    if(definition->zoom_fov>0 && !player->scoped)spread+=definition->hip_spread;
+    if(definition->zoom_fov>0){
+        float fraction=player->scoped?0:1;
+        if(player->scoped && definition->scope_settle>0)
+            fraction=clamp_float(player->scope_remaining/definition->scope_settle,0,1);
+        spread+=definition->hip_spread*fraction*fraction*(3-2*fraction);
+    }
     /* Приседание улучшает только устойчивый выстрел после торможения. */
     if(player->crouching && player->on_ground)
         spread*=1-.4f*(1-motion)*(1-player->movement_state.rise_fraction);
@@ -393,9 +401,9 @@ mv_events strike_player_tick(strike_player *player, const mv_input_state *input,
 
     player->landing=max_float(0,player->landing-strike_player_tick_dt(player)*4);
     if(events.landed)player->landing=min_float(1,max_float(0,(events.fall_speed-100)/200));
-    if (events.landed && events.fall_speed > 200.0f) player->land_noise_ticks = 26;
+    if (events.landed && events.fall_speed > 200.0f) player->land_noise_ticks = (int)lroundf((26.f/64)/dt);
     else if (player->land_noise_ticks > 0) --player->land_noise_ticks;
     player->noise = player->land_noise_ticks > 0 ? 14.0f :
-        ((player->movement_state.on_ground && events.speed2d > player->movement.config.footstep_speed) ? 12.0f : 0.0f);
+        ((player->movement_state.on_ground && !filtered.walk_held && !player->crouching && events.speed2d > player->movement.config.footstep_speed) ? 12.0f : 0.0f);
     return events;
 }

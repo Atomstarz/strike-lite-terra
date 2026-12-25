@@ -24,6 +24,20 @@ static bool mouse_pressed_cb(void *ctx, int button) { fake_input *f = ctx; retur
 static void mouse_delta_cb(void *ctx, float *x, float *y) { fake_input *f = ctx; *x = f->dx; *y = f->dy; }
 static void cursor_cb(void *ctx, bool captured) { ((fake_input *)ctx)->captured = captured; }
 
+/* Реальный клик длится один кадр. Если тик ещё не наступил, ждём
+   обработки, не повторяя нажатие. */
+static void click_tick(strike_game_loop *g,float dt,bool *pressed)
+{
+    unsigned long tick=g->simulation_ticks;
+    *pressed=true;
+    strike_game_loop_update(g,dt);
+    *pressed=false;
+    for(int i=0;g->simulation_ticks==tick;i++){
+        assert(i<8);
+        strike_game_loop_update(g,dt);
+    }
+}
+
 static void test_box_zoom(strike_input_backend backend)
 {
     strike_settings s;
@@ -50,6 +64,66 @@ static void test_box_zoom(strike_input_backend backend)
         if(step==3)assert(g.current_fov==s.fov);
     }
     strike_game_loop_destroy(&g);
+}
+
+/* Мгновенный выстрел допустим. Полная точность появляется после стабилизации. */
+static void test_scope_accuracy(strike_input_backend backend)
+{
+    const int fps[]={30,60,120,144,240,360};
+    strike_weapon_catalog list;
+    strike_weapon_catalog_default(&list);
+    sl_expand(&list);
+    strike_settings s;
+    strike_settings_default(&s);
+    s.map=STRIKE_MAP_RANGE;
+    s.toggle_aim=true;
+    for(size_t id=0;id<list.count;id++){
+        const strike_weapon_def *d=&list.items[id];
+        if(d->zoom_fov<=0)continue;
+        for(size_t k=0;k<sizeof fps/sizeof *fps;k++){
+            fake_input f={0};
+            backend.context=&f;
+            strike_game_loop g;
+            assert(strike_game_loop_init(&g,&s,&list,NULL,&backend,42,NULL,NULL));
+            assert(strike_game_loop_start_match(&g));
+            strike_player *p=&g.runtime.player;
+            strike_player_give_weapon(p,(int)id);
+            float dt=1.f/(float)fps[k];
+            for(int j=0;j<fps[k];j++)strike_game_loop_update(&g,dt);
+            float hip=strike_player_spread_degrees(p);
+            unsigned long start=g.simulation_ticks+1;
+            click_tick(&g,dt,&f.mouse_pressed[1]);
+            assert(p->scoped);
+            float tick=strike_player_tick_dt(p);
+            float initial=d->scope_settle-(float)(g.simulation_ticks-start)*tick;
+            assert(fabsf(p->scope_remaining-initial)<.00001f);
+            if(start==g.simulation_ticks)assert(strike_player_spread_degrees(p)==hip);
+            float previous=hip;
+            int frames=0;
+            while(previous>d->base_spread){
+                strike_game_loop_update(&g,dt);
+                float now=strike_player_spread_degrees(p);
+                assert(now<=previous && now>=d->base_spread);
+                assert(++frames<fps[k]);
+                previous=now;
+            }
+            /* Установившаяся оптика не убирает штрафы движения. */
+            p->movement_state.vel.x=d->max_speed_scoped;
+            assert(strike_player_spread_degrees(p)>hip);
+            p->movement_state.vel.x=0;
+            float elapsed=(float)(g.simulation_ticks-start)*tick;
+            assert(frames>=2 && elapsed>=d->scope_settle && elapsed<d->scope_settle+tick+dt);
+            assert(p->scope_remaining==0);
+            if(fps[k]==120)printf("%s: стабилизация за %d кадров при 120 FPS\n",d->id,frames);
+            click_tick(&g,dt,&f.mouse_pressed[1]);
+            assert(p->scoped && strike_player_spread_degrees(p)==d->base_spread);
+            click_tick(&g,dt,&f.mouse_pressed[1]);
+            assert(!p->scoped && strike_player_spread_degrees(p)==hip);
+            click_tick(&g,dt,&f.mouse_pressed[0]);
+            assert(g.combat.shots_fired==1 && g.practice.shot_spread==hip && !p->scoped);
+            strike_game_loop_destroy(&g);
+        }
+    }
 }
 
 static void test_scope_cycle(strike_input_backend backend)
@@ -99,8 +173,9 @@ static void test_scope_cycle(strike_input_backend backend)
             }
             float selected=g.current_fov;
             for(int cancel=0;cancel<2;cancel++){
-                input.mouse_pressed[0]=input.mouse_down[0]=true;
-                strike_game_loop_update(&g,dt);
+                unsigned long shot=g.simulation_ticks+1;
+                input.mouse_down[0]=true;
+                click_tick(&g,dt,&input.mouse_pressed[0]);
                 input.mouse_pressed[0]=input.mouse_down[0]=false;
                 assert(w->mag==def->mag_size-1-cancel);
                 assert(!p->scoped && g.current_fov==s.fov && g.zoom_t==0);
@@ -117,7 +192,9 @@ static void test_scope_cycle(strike_input_backend backend)
                     input.mouse_pressed[1]=false;
                     assert(++ticks<fps[k]*3);
                 } while(w->cooldown>0);
-                assert(fabsf((float)ticks*dt-def->interval)<dt+.0001f);
+                float tick=strike_player_tick_dt(p);
+                float elapsed=(float)(g.simulation_ticks-shot)*tick;
+                assert(elapsed+.00001f>=def->interval && elapsed<def->interval+tick+dt);
                 assert(p->scoped==!cancel);
                 if(!cancel){
                     for(int i=0;i<fps[k];i++)strike_game_loop_update(&g,dt);
@@ -125,19 +202,14 @@ static void test_scope_cycle(strike_input_backend backend)
                 }
             }
             w->mag=1;
-            input.mouse_down[1]=input.mouse_pressed[1]=true;
-            strike_game_loop_update(&g,dt);
+            input.mouse_down[1]=true;
+            click_tick(&g,dt,&input.mouse_pressed[1]);
             assert(p->scoped);
-            input.mouse_pressed[1]=false;
-            input.mouse_pressed[0]=true;
-            strike_game_loop_update(&g,dt);
-            input.mouse_pressed[0]=false;
+            click_tick(&g,dt,&input.mouse_pressed[0]);
             assert(!p->scoped && w->mag==0);
             for(int i=0;i<2*fps[k];i++)strike_game_loop_update(&g,dt);
             assert(!p->scoped && w->cooldown==0);
-            input.pressed[s.keys[STRIKE_ACT_RELOAD]]=true;
-            strike_game_loop_update(&g,dt);
-            input.pressed[s.keys[STRIKE_ACT_RELOAD]]=false;
+            click_tick(&g,dt,&input.pressed[s.keys[STRIKE_ACT_RELOAD]]);
             assert(w->reloading);
             for(int i=0;w->reloading;i++){
                 assert(!p->scoped && i<6*fps[k]);
@@ -188,9 +260,10 @@ static void test_range_cadence(strike_input_backend backend)
                     last=i;
                 }
             }
-            assert(first==0 && g.combat.shots_fired==20);
+            float tick=strike_player_tick_dt(&g.runtime.player);
+            assert(first>=0 && (float)first*dt<tick && g.combat.shots_fired==20);
             assert(strike_player_weapon(&g.runtime.player)->mag==def->mag_size-20);
-            assert(fabsf((float)(last-first)*dt-19*def->interval)<=dt+.00001f);
+            assert(fabsf((float)(last-first)*dt-19*def->interval)<dt+tick);
             ++cases;
             strike_game_loop_destroy(&g);
         }
@@ -272,7 +345,7 @@ static void test_stops(strike_input_backend b)
             f.down['A']=false;
             for(int i=0;i<fps[k];i++)strike_game_loop_update(&g,dt);
             f.mouse_down[0]=true;
-            strike_game_loop_update(&g,dt);
+            click_tick(&g,dt,&f.mouse_pressed[0]);
             assert(!g.practice.moving_shot && g.combat.shots_fired==2);
             assert(strike_game_loop_start_match(&g));
             assert(!g.practice.has_shot && !g.practice.last_stop_ms);
@@ -410,6 +483,7 @@ int main(void)
     strike_game_loop_destroy(&game);
     assert(!fake.captured);
     test_box_zoom(backend);
+    test_scope_accuracy(backend);
     test_scope_cycle(backend);
     test_range_cadence(backend);
     test_stops(backend);

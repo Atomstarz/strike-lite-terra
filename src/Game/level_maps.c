@@ -321,6 +321,16 @@ static void arena(strike_level *l,int id)
         (mv_vec3[]){V(-6,0,-23),V(6,0,-23),V(-4,0,-28),V(4,0,-28),V(0,0,-21)},
         (mv_vec3[]){V(-2,0,-17),V(0,0,-15),V(2,0,-17)});
     if(id==STRIKE_MAP_RANGE){
+        static const strike_floor_patch lane[]={
+            {-14,-10, 18,24,STRIKE_MAT_CONCRETE},
+            {-14,-10, 12,18,STRIKE_MAT_METAL},
+            {-14,-10,  6,12,STRIKE_MAT_WOOD},
+            {-14,-10,  0, 6,STRIKE_MAT_SAND},
+            {-14,-10, -6, 0,STRIKE_MAT_GRAVEL},
+            {-14,-10,-12,-6,STRIKE_MAT_WATER}
+        };
+        l->patches=lane;
+        l->patch_count=COUNT(lane);
         for(int i=0;i<6;i++)for(int s=-1;s<=1;s+=2){
             float z=21-8*(float)i;
             pillar(l,15*(float)s,z,1,5,m,ochre);

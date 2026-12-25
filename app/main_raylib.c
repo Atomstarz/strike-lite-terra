@@ -9,6 +9,7 @@
 #include "Engine/input.h"
 #include "Game/game_loop.h"
 #include "audio_raylib.h"
+#include "Game/sound_scene.h"
 #include "Net/net_udp.h"
 
 #include <math.h>
@@ -108,21 +109,10 @@ static void on_runtime_event(void *context, const strike_runtime_event *event)
         TraceLog(LOG_INFO, "Bot %d died", event->target_id);
 }
 
-/* Устойчивый порядок по слоту. После гибели союзника берём следующего. */
-static const strike_enemy *follow_ally(const strike_match_runtime *r)
-{
-    if(r->level.map_id!=STRIKE_MAP_BOXES || strike_player_alive(&r->player))return NULL;
-    for(size_t i=0;i<r->enemy_count;i++){
-        const strike_enemy *e=&r->enemies[i];
-        if(e->team==(int)r->match.player_team && strike_enemy_alive(e))return e;
-    }
-    return NULL;
-}
-
 static Camera3D make_camera(const strike_game_loop *game)
 {
     const strike_player *player = &game->runtime.player;
-    const strike_enemy *ally=follow_ally(&game->runtime);
+    const strike_enemy *ally=sl_follow_ally(&game->runtime);
     const mv_vec3 eye=ally ? strike_enemy_eye_position(ally) : strike_player_eye_position(player);
     const mv_vec3 direction=ally ? strike_enemy_forward(ally) : strike_player_aim_direction(player);
     Camera3D camera;
@@ -144,7 +134,7 @@ static void draw_world(Shader surface, const strike_game_loop *game, const strik
     strike_draw_level(level,surface);
     if(level->map_id==STRIKE_MAP_BOXES){
         BeginShaderMode(surface);
-        const strike_enemy *spectated=follow_ally(runtime);
+        const strike_enemy *spectated=sl_follow_ally(runtime);
         int near=strike_near_drop(runtime);
         for(int j=0;j<STRIKE_DROP_CAP;j++){
             const strike_drop *d=&runtime->drops[j];
@@ -229,13 +219,14 @@ static void draw_world(Shader surface, const strike_game_loop *game, const strik
         }
         mv_vec3 delta=mv_vec3_sub(enemy->pos,eye);
         if(mv_vec3_dot(delta,forward)<-2.2f)continue;
-        float step=sinf((float)game->simulation_ticks*.17f+(float)i)*fminf(1,enemy->speed_now*.35f);
+        float anim=(float)game->simulation_ticks*64*strike_player_tick_dt(&runtime->player);
+        float step=sinf(anim*.17f+(float)i)*fminf(1,enemy->speed_now*.35f);
         rlPushMatrix();
         rlTranslatef(enemy->pos.x,enemy->pos.y,enemy->pos.z);
-        if(enemy->crouching)rlScalef(1,1.35f/1.85f,1);
+        if(enemy->crouching>0)rlScalef(1,1-.5f*enemy->crouching/1.85f,1);
         sl_operator((Vector3){0},enemy->yaw,enemy->team==STRIKE_TEAM_DEFEND,step,
-                    sinf((float)game->simulation_ticks*.04f+(float)i),game->settings.quality>0 && mv_vec3_dot(delta,delta)<625,
-                    enemy->hit_flash>0?WHITE:team_color);
+                    sinf(anim*.04f+(float)i),game->settings.quality>0 && mv_vec3_dot(delta,delta)<625,
+                    team_color);
         rlPopMatrix();
     }
 
@@ -347,7 +338,7 @@ static void console_draw(const training_console *c,const strike_game_loop *g,Fon
         "Тренировка    /    Enter - выполнить    /    Esc - продолжить",
         "recoil 0..2     spread 0..2     move 0..3     punch 0..1",
         "stats 0/1     skill 0.5..2     fps_max 0 или 30..1000",
-        "help - значения    motion - движение    reset - сброс    Вверх - повтор",
+        "help - значения    motion - движение    boost - подсадка    reset - сброс",
         c->message,TextFormat("> %s_",c->line)
     };
     int width=GetScreenWidth()-44;
@@ -437,7 +428,7 @@ static void draw_hud(const strike_game_loop *game, const strike_net *network)
     DrawText(TextFormat("KILLS   ROUND %d    MATCH %d",runtime->round_kills,runtime->kills),
              30,kill_y+7,17,RAYWHITE);
     if(boxes && !strike_player_alive(player)){
-        const strike_enemy *ally=follow_ally(runtime);
+        const strike_enemy *ally=sl_follow_ally(runtime);
         DrawRectangle(width/2-170,height-64,340,44,(Color){7,10,15,222});
         DrawText(ally ? TextFormat("SPECTATING    ALLY %d    HP %d",ally->id,(int)ceilf(ally->hp)) :
             "TEAM ELIMINATED",width/2-149,height-51,18,SKYBLUE);
@@ -447,7 +438,7 @@ static void draw_hud(const strike_game_loop *game, const strike_net *network)
     (void)snprintf(line, sizeof(line), "HP %3d   ARMOR %3d%s", (int)fmaxf(player->hp, 0.0f), (int)player->armor,player->helmet && player->armor>0?" +H":"");
     DrawText(line, 30, height - 66, 20, (Color){230, 240, 235, 255});
     (void)snprintf(line, sizeof(line), "$%d", money);
-    if(boxes && !runtime->box_economy)snprintf(line,sizeof line,"HITS %lu / %lu",game->combat.hits,game->combat.shots_fired);
+    if(boxes && !runtime->box_economy)snprintf(line,sizeof line,"TRAINING   5v5");
     DrawText(line, 30, height - 39, 18, (Color){235, 194, 100, 255});
 
     if (weapon != NULL) {
@@ -569,7 +560,13 @@ int main(int argc, char **argv)
         if (argc>2 && strcmp(argv[2],"ct")==0) settings.side=1;
         if (argc>2 && strcmp(argv[2],"t")==0) settings.side=0;
     }
-    if (!strike_game_loop_init(&game, &settings, &weapons, NULL, &input_backend,
+    mv_config movement=mv_config_default();
+    const char *tick_rate=getenv("SL_TICK_RATE");
+    if(tick_rate && !network_enabled){
+        if(!strcmp(tick_rate,"128"))movement.tick_rate=128;
+        else if(strcmp(tick_rate,"64"))TraceLog(LOG_WARNING,"SL_TICK_RATE must be 64 or 128, using 64");
+    }
+    if (!strike_game_loop_init(&game, &settings, &weapons, &movement, &input_backend,
                                UINT64_C(0x51A7E11E), on_runtime_event, NULL)) {
         TraceLog(LOG_ERROR, "Could not initialize the C11 game runtime");
         strike_raylib_audio_destroy(&audio);
@@ -744,7 +741,7 @@ int main(int argc, char **argv)
             if(game.combat.tracer_count && active->since_shot<.061f &&
                active->since_equip>=active->since_shot && sl_muzzle_world(active,pose,camera,&start)){
                 const strike_combat_tracer *shot=&game.combat.tracers[game.combat.tracer_count-1];
-                Color color=shot->headshot?GOLD:shot->hit?ORANGE:(Color){255,231,173,255};
+                Color color={255,231,173,255};
                 DrawLine3D(start,to_vector3(shot->to),Fade(color,fminf(1,shot->life*30)));
             }
         }

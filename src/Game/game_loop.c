@@ -1,4 +1,5 @@
 #include "Game/game_loop.h"
+#include "Game/sound_scene.h"
 
 #include <math.h>
 #include <string.h>
@@ -10,13 +11,6 @@
 
 static float min_float(float a, float b) { return a < b ? a : b; }
 static float max_float(float a, float b) { return a > b ? a : b; }
-
-static void emit_audio(strike_game_loop *game, strike_sound_id sound,
-                       float volume, float pitch, float pan)
-{
-    if (game != NULL && game->audio_callback != NULL)
-        game->audio_callback(game->audio_context, sound, volume, pitch, pan);
-}
 
 static mv_move_result loop_move_character(void *context, mv_vec3 position, mv_vec3 velocity,
                                           float dt, mv_hull hull, uint32_t flags)
@@ -41,6 +35,9 @@ static mv_move_result loop_move_character(void *context, mv_vec3 position, mv_ve
         result.vel.y=0;
         result.on_ground=true;
     }
+    if(game->runtime.boost.slot)
+        strike_boost_contact(&game->runtime,mv_vec3_scale(position,scale),
+                             hull.half_width*scale,hull.height*scale,&result);
     result.pos = mv_vec3_scale(result.pos, STRIKE_PLAYER_UNITS_PER_METER);
     result.vel = mv_vec3_scale(result.vel, STRIKE_PLAYER_UNITS_PER_METER);
     result.ground_normal = result.on_ground ? mv_vec3_make(0.0f, 1.0f, 0.0f) :
@@ -88,7 +85,7 @@ static void toggle_buy(strike_game_loop *game, bool open)
     game->wait_release=true;
     strike_input_set_captured(&game->input, !open && game->state == STRIKE_GAME_LOOP_PLAYING);
     strike_input_reset_latches(&game->input);
-    emit_audio(game, STRIKE_SOUND_CLICK, 0.45f, 1.0f, 0.5f);
+    sl_emit(game, STRIKE_SOUND_CLICK, 0.45f, 1.0f, 0.5f);
 }
 
 bool strike_game_loop_init(strike_game_loop *game,
@@ -111,9 +108,11 @@ bool strike_game_loop_init(strike_game_loop *game,
     strike_settings_clamp(&game->settings);
     if (input_backend != NULL) game->input_backend = *input_backend;
     strike_input_init(&game->input, &game->input_backend, &game->settings);
+    game->event_callback=event_callback;
+    game->event_context=event_context;
     if (!strike_match_runtime_init(&game->runtime, &game->settings, weapons,
                                    movement_config, random_seed,
-                                   event_callback, event_context)) {
+                                   sl_sound_runtime, game)) {
         memset(game, 0, sizeof(*game));
         return false;
     }
@@ -186,9 +185,13 @@ bool strike_game_loop_start_match(strike_game_loop *game)
             strike_enemy_set_skill(bot,skill);
         }
     }
-    if(!game->original_rate)game->original_rate=game->runtime.player.movement.config.tick_rate;
-    game->runtime.player.movement.config.tick_rate=game->runtime.level.map_id==STRIKE_MAP_BOXES ? 64 : game->original_rate;
-    game->box_time=0;
+    if(!game->original_rate){
+        float rate=game->runtime.player.movement.config.tick_rate;
+        game->original_rate=rate==128 ? 128 : 64;
+    }
+    game->runtime.player.movement.config.tick_rate=
+        rating->active || game->runtime.duel ? 64 : game->original_rate;
+    game->simulation_ticks=0;
     game->pending=(strike_input_frame){0};
     game->state = STRIKE_GAME_LOOP_PLAYING;
     game->buy_open = false;
@@ -196,7 +199,6 @@ bool strike_game_loop_start_match(strike_game_loop *game)
     memset(game->fallen,0,sizeof game->fallen);
     game->fixed_accumulator = 0.0f;
     game->ladder_blocked = game->climbing = false;
-    game->jump_latch = false;
     strike_combat_init(&game->combat, game->random_seed ^ UINT64_C(0xA0761D6478BD642F));
     strike_input_reset_latches(&game->input);
     game->zoom_t = 0.0f;
@@ -210,16 +212,17 @@ void strike_game_loop_set_paused(strike_game_loop *game, bool paused)
     if (game == NULL || !game->initialized) return;
     if (paused) {
         if (game->state == STRIKE_GAME_LOOP_PLAYING) {
+            game->pending=(strike_input_frame){0};
             game->state = STRIKE_GAME_LOOP_PAUSED;
             game->buy_open = false;
             strike_input_set_captured(&game->input, false);
-            emit_audio(game, STRIKE_SOUND_CLICK, 0.45f, 1.0f, 0.5f);
+            sl_emit(game, STRIKE_SOUND_CLICK, 0.45f, 1.0f, 0.5f);
         }
     } else if (game->state == STRIKE_GAME_LOOP_PAUSED) {
         game->state = STRIKE_GAME_LOOP_PLAYING;
         game->wait_release=true;
         strike_input_set_captured(&game->input, !game->buy_open);
-        emit_audio(game, STRIKE_SOUND_CLICK, 0.45f, 1.0f, 0.5f);
+        sl_emit(game, STRIKE_SOUND_CLICK, 0.45f, 1.0f, 0.5f);
     }
 }
 
@@ -232,8 +235,8 @@ bool strike_game_loop_try_buy(strike_game_loop *game, int item)
     }
     {
         const bool purchased = strike_match_runtime_try_buy(&game->runtime, item) == STRIKE_BUY_OK;
-        if (purchased) emit_audio(game, STRIKE_SOUND_CLICK, 0.55f, 1.0f, 0.5f);
-        else emit_audio(game, STRIKE_SOUND_BEEP, 0.35f, 0.85f, 0.5f);
+        if (purchased) sl_emit(game, STRIKE_SOUND_CLICK, 0.55f, 1.0f, 0.5f);
+        else sl_emit(game, STRIKE_SOUND_BEEP, 0.35f, 0.85f, 0.5f);
         return purchased;
     }
 }
@@ -378,25 +381,20 @@ static float look_sensitivity(const strike_game_loop *game)
 static void exit_scope(strike_game_loop *game)
 {
     game->runtime.player.scoped=false;
+    game->runtime.player.scope_remaining=0;
     game->zoom_t=0;
     game->current_fov=game->settings.fov;
 }
 
-static void simulate(strike_game_loop *game,float dt,strike_input_frame input_copy,bool captured_at_poll)
+static void simulate(strike_game_loop *game,float dt,strike_input_frame input_copy)
 {
     strike_player *player;
     strike_weapon *weapon;
     mv_world world;
     bool want_fire;
     float hp_before_runtime;
-    int fixed_steps = 0;
-    float sensitivity;
-
     player = &game->runtime.player;
     game->shot_noise = false;
-    if (input_copy.buy_pressed && (game->runtime.match.phase == STRIKE_MATCH_FREEZE || game->runtime.level.map_id==STRIKE_MAP_RANGE) &&
-        strike_player_alive(player)) toggle_buy(game, !game->buy_open);
-
     if (game->buy_open) {
         exit_scope(game);
         strike_match_runtime_update(&game->runtime, dt, input_copy.use_held, true, false);
@@ -413,6 +411,7 @@ static void simulate(strike_game_loop *game,float dt,strike_input_frame input_co
         bool changed=input_copy.drop_pressed ? strike_drop_weapon(&game->runtime,false)
                                             : strike_pickup_weapon(&game->runtime);
         if(changed){
+            sl_emit(game,input_copy.drop_pressed?STRIKE_SOUND_DROP:STRIKE_SOUND_PICKUP,.65f,1,.5f);
             strike_input_reset_latches(&game->input);
             game->wait_release=true;
             input_copy.aim_held=false;
@@ -429,21 +428,26 @@ static void simulate(strike_game_loop *game,float dt,strike_input_frame input_co
         strike_input_reset_latches(&game->input);
     }
 
-    sensitivity = look_sensitivity(game);
-    {
-        strike_player_view_input view_input;
-        view_input.look_x = input_copy.look_x;
-        view_input.look_y = input_copy.look_y;
-        view_input.quiet = input_copy.quiet;
-        strike_player_update_view(player, view_input, dt, sensitivity, game->settings.invert_y);
-    }
+    /* Мышь уже обработана один раз за кадр. Здесь обновляем только таймеры. */
+    strike_player_view_input view_input = {.quiet=input_copy.quiet};
+    strike_player_update_view(player,view_input,dt,0,false);
+    weapon=strike_player_weapon(player);
+    if(weapon && weapon->def.zoom_fov>0 && weapon->cooldown>0 && !weapon->reloading &&
+       strike_player_alive(player) && weapon->since_shot>=.27f && weapon->since_shot-dt<.27f)
+        sl_emit(game,STRIKE_SOUND_BOLT,.65f,1,.5f);
 
-    /* Таймер оружия уже обновлён. В первый доступный тик точность и
-       скорость движения должны учитывать вернувшуюся оптику. */
+    /* После затвора зум и ограничение скорости возвращаются сразу.
+       Точность стабилизируется за время, заданное в профиле. */
     weapon = strike_player_weapon(player);
+    bool was_scoped=player->scoped;
     player->scoped = weapon && weapon->def.zoom_fov>0 && input_copy.aim_held &&
         weapon->cooldown<=0 && weapon->mag>0 && !weapon->reloading && strike_player_alive(player);
     if (player->scoped) {
+        if(!was_scoped)sl_emit(game,STRIKE_SOUND_SCOPE,.47f,1,.5f);
+        /* В момент клика промежуток до предыдущего кадра не засчитываем.
+           При смене кратности уже открытая оптика остаётся стабильной. */
+        player->scope_remaining=was_scoped?max_float(0,player->scope_remaining-dt):
+                                           weapon->def.scope_settle;
         const float target=weapon->def.zoom_fov*(game->input.aim_latch==2 ? .5f : 1.0f);
         const float blend=min_float(1.0f,14.0f*dt);
         game->zoom_t += (1.0f-game->zoom_t)*blend;
@@ -452,24 +456,18 @@ static void simulate(strike_game_loop *game,float dt,strike_input_frame input_co
         exit_scope(game);
     }
 
-    game->jump_latch = game->jump_latch || input_copy.jump_pressed;
-    game->fixed_accumulator += dt;
     world.context = game;
     world.move_character = loop_move_character;
     world.is_free = loop_is_free;
-    while (game->fixed_accumulator >= strike_player_tick_dt(player) &&
-           fixed_steps < GAME_LOOP_MAX_FIXED_STEPS) {
-        mv_input_state move_input = make_movement_input(&input_copy, game->jump_latch);
-        ladder_input(game,&move_input);
-        mv_vec3 before=player->movement_state.vel;
-        bool grounded=player->on_ground;
-        (void)strike_player_tick(player, &move_input, &world, -1.0f);
-        measure_stop(game,&move_input,before,grounded);
-        game->jump_latch = false;
-        game->fixed_accumulator -= strike_player_tick_dt(player);
-        ++fixed_steps;
-        ++game->simulation_ticks;
-    }
+    mv_input_state move_input = make_movement_input(&input_copy,input_copy.jump_pressed);
+    ladder_input(game,&move_input);
+    if(game->runtime.boost.slot)strike_boost_tick(&game->runtime,dt);
+    mv_vec3 before=player->movement_state.vel;
+    bool grounded=player->on_ground;
+    mv_vec3 old_pos=player->pos;
+    mv_events events=strike_player_tick(player,&move_input,&world,-1.0f);
+    sl_player_steps(game,old_pos,events);
+    measure_stop(game,&move_input,before,grounded);
 
     if (strike_player_alive(player)) {
         weapon = strike_player_weapon(player);
@@ -477,23 +475,16 @@ static void simulate(strike_game_loop *game,float dt,strike_input_frame input_co
             if (input_copy.reload_pressed) {
                 if (weapon->def.melee) strike_weapon_start_trick_spin(weapon);
                 else if (strike_weapon_start_reload(weapon))
-                    emit_audio(game, STRIKE_SOUND_RELOAD, 0.65f, 1.0f, 0.5f);
+                    sl_emit(game, STRIKE_SOUND_RELOAD, 0.65f, 1.0f, 0.5f);
             }
             if (input_copy.inspect_pressed) strike_weapon_start_inspect(weapon);
             want_fire = input_copy.fire_pressed || (weapon->def.automatic && input_copy.fire_held);
-            if (game->wait_release && captured_at_poll && !input_copy.fire_held)game->wait_release=false;
             if (want_fire && !game->wait_release && game->runtime.match.phase == STRIKE_MATCH_LIVE) {
                 if (strike_weapon_prepare(weapon)) {
                     const float shot_spread=strike_player_spread_degrees(player);
-                    strike_combat_result combat_result;
-                    strike_sound_id shot_sound = STRIKE_SOUND_PISTOL_SHOT;
-                    memset(&combat_result, 0, sizeof(combat_result));
                     if (weapon->def.melee) {
-                        shot_sound = STRIKE_SOUND_KNIFE;
-                        combat_result = strike_combat_melee(&game->combat, &game->runtime);
+                        (void)strike_combat_melee(&game->combat, &game->runtime);
                     } else {
-                        if (weapon->def.sound == 1) shot_sound = STRIKE_SOUND_RIFLE_SHOT;
-                        else if (weapon->def.sound == 2) shot_sound = STRIKE_SOUND_SNIPER_SHOT;
                         if(game->runtime.level.map_id==STRIKE_MAP_RANGE || game->runtime.level.map_id==STRIKE_MAP_BOXES){
                             mv_weapon_speed spec=strike_weapon_movement_speed(&weapon->def);
                             game->practice.has_shot=true;
@@ -501,19 +492,15 @@ static void simulate(strike_game_loop *game,float dt,strike_input_frame input_co
                             game->practice.moving_shot=!mv_system_is_accurate(&player->movement,
                                 &player->movement_state,&spec,player->scoped);
                         }
-                        combat_result = strike_combat_fire(&game->combat, &game->runtime,
-                                                           shot_spread);
+                        (void)strike_combat_fire(&game->combat,&game->runtime,shot_spread);
                     }
                     strike_weapon_commit(weapon);
-                    emit_audio(game, shot_sound, 0.8f, 1.0f, 0.5f);
-                    if (combat_result.hit)
-                        emit_audio(game, combat_result.headshot ? STRIKE_SOUND_HEADSHOT : STRIKE_SOUND_HIT,
-                                   0.55f, combat_result.headshot ? 1.05f : 1.0f, 0.5f);
+                    sl_shot_sound(game,&weapon->def,NULL);
                     game->shot_noise = true;
                 } else if (weapon->mag == 0 && !weapon->reloading) {
-                    emit_audio(game, STRIKE_SOUND_BEEP, 0.35f, 0.85f, 0.5f);
+                    sl_emit(game, STRIKE_SOUND_BEEP, 0.35f, 0.85f, 0.5f);
                     if (strike_weapon_start_reload(weapon))
-                        emit_audio(game, STRIKE_SOUND_RELOAD, 0.65f, 1.0f, 0.5f);
+                        sl_emit(game, STRIKE_SOUND_RELOAD, 0.65f, 1.0f, 0.5f);
                 }
             }
         }
@@ -522,6 +509,7 @@ static void simulate(strike_game_loop *game,float dt,strike_input_frame input_co
     hp_before_runtime = player->hp;
     strike_match_runtime_update(&game->runtime, dt, input_copy.use_held,
                                 game->buy_open, game->shot_noise);
+    sl_bot_steps(game,dt);
     /* Сбрасываем оптику только после расчёта выстрела. Состояние ПКМ
        остаётся у подсистемы ввода, в том числе при переключении по клику. */
     weapon = strike_player_weapon(player);
@@ -530,7 +518,7 @@ static void simulate(strike_game_loop *game,float dt,strike_input_frame input_co
         exit_scope(game);
     }
     if (game->runtime.player.hp + 0.01f < hp_before_runtime)
-        emit_audio(game, STRIKE_SOUND_HURT, 0.75f, 1.0f, 0.5f);
+        sl_emit(game, STRIKE_SOUND_HURT, 0.75f, 1.0f, 0.5f);
     strike_combat_update(&game->combat, dt);
     update_falls(game,dt);
     if (game->runtime.match.phase == STRIKE_MATCH_OVER)
@@ -569,38 +557,43 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
     if (game->state == STRIKE_GAME_LOOP_PAUSED || game->state == STRIKE_GAME_LOOP_MENU ||
         game->state == STRIKE_GAME_LOOP_MATCH_OVER) return;
 
-    if(game->runtime.level.map_id!=STRIKE_MAP_BOXES){
-        simulate(game,dt,input_copy,captured_at_poll);
-        return;
-    }
-    /* В полигоне часы оружия, игрока, ИИ и раунда идут вместе.
-       Ввод мыши виден каждый кадр. Нажатия сохраняем до следующего тика. */
-    strike_input_frame *p=&game->pending;
-    if(!game->buy_open && captured_at_poll){
+    /* Меню и поворот камеры откликаются на каждый кадр. Разовые действия
+       живут до ближайшего тика, удержания считываем заново на каждом кадре. */
+    if(input_copy.buy_pressed && (game->runtime.match.phase==STRIKE_MATCH_FREEZE ||
+        game->runtime.level.map_id==STRIKE_MAP_RANGE) && strike_player_alive(&game->runtime.player)){
+        toggle_buy(game,!game->buy_open);
+        input_copy=(strike_input_frame){0};
+    }else if(!game->buy_open && captured_at_poll){
+        if(!input_copy.fire_held)game->wait_release=false;
         strike_player_view_input look={input_copy.look_x,input_copy.look_y,input_copy.quiet};
         strike_player_look(&game->runtime.player,look,look_sensitivity(game),game->settings.invert_y);
     }
+    strike_input_frame *p=&game->pending;
     p->jump_pressed|=input_copy.jump_pressed;
-    p->fire_pressed|=input_copy.fire_pressed;
+    if(!game->wait_release)p->fire_pressed|=input_copy.fire_pressed;
     p->inspect_pressed|=input_copy.inspect_pressed;
     p->reload_pressed|=input_copy.reload_pressed;
     p->drop_pressed|=input_copy.drop_pressed;
     p->pickup_pressed|=input_copy.pickup_pressed;
-    p->buy_pressed|=input_copy.buy_pressed;
     p->next_weapon|=input_copy.next_weapon;
     if(input_copy.weapon_slot)p->weapon_slot=input_copy.weapon_slot;
-    const float tick=1.f/64;
-    game->box_time+=dt;
-    while(game->box_time>=tick && game->state==STRIKE_GAME_LOOP_PLAYING){
-        p->move_x=input_copy.move_x;
-        p->move_y=input_copy.move_y;
-        p->quiet=input_copy.quiet;
-        p->crouch=input_copy.crouch;
-        p->aim_held=input_copy.aim_held;
-        p->jump=input_copy.jump;
-        p->fire_held=input_copy.fire_held;
-        simulate(game,tick,*p,captured_at_poll);
+    const float tick=strike_player_tick_dt(&game->runtime.player);
+    game->fixed_accumulator+=dt;
+    for(int step=0;step<GAME_LOOP_MAX_FIXED_STEPS && game->fixed_accumulator>=tick &&
+        game->state==STRIKE_GAME_LOOP_PLAYING;++step){
+        strike_input_frame cmd=*p;
         *p=(strike_input_frame){0};
-        game->box_time-=tick;
+        cmd.move_x=input_copy.move_x;
+        cmd.move_y=input_copy.move_y;
+        cmd.quiet=input_copy.quiet;
+        cmd.crouch=input_copy.crouch;
+        cmd.aim_held=input_copy.aim_held;
+        cmd.use_held=input_copy.use_held;
+        cmd.jump=input_copy.jump;
+        cmd.fire_held=input_copy.fire_held;
+        game->fixed_accumulator-=tick;
+        ++game->simulation_ticks;
+        simulate(game,tick,cmd);
+        if(game->settings.toggle_aim && !game->input.aim_latch)input_copy.aim_held=false;
     }
 }

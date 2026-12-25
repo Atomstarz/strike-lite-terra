@@ -90,7 +90,7 @@ static size_t gather_enemy_hits(const strike_match_runtime *runtime, mv_vec3 ori
         const strike_enemy *enemy = &runtime->enemies[i];
         combat_enemy_hit item;
         size_t at;
-        if (enemy->team == (int)runtime->match.player_team || !strike_enemy_alive(enemy)) continue;
+        if (!strike_enemy_alive(enemy)) continue;
         if (!strike_trace_body(enemy->pos,enemy->yaw,enemy->crouching,origin,direction,
                                max_distance,&item.distance,&item.group))continue;
         item.enemy_index = i;
@@ -233,10 +233,11 @@ strike_combat_result strike_combat_fire(strike_combat *combat,
                                                             runtime->player.pos, definition.armor_pen,hit->group);
         hit_id = enemy->id;
         final_t = hit->distance;
-        ++combat->hits;
-        if (result.headshot) ++combat->headshots;
-        if (result.killed) ++combat->kills;
-        add_impact(combat, mv_vec3_add(origin, mv_vec3_scale(direction, hit->distance)), STRIKE_MAT_PLASTER);
+        if(enemy->team!=(int)runtime->match.player_team){
+            ++combat->hits;
+            if (result.headshot) ++combat->headshots;
+            if (result.killed) ++combat->kills;
+        }
     } else if (stopped_by_world) {
         add_impact(combat, mv_vec3_add(origin, mv_vec3_scale(direction, end_t)), end_material);
     }
@@ -278,7 +279,7 @@ strike_combat_result strike_combat_melee(strike_combat *combat,
         const strike_enemy *enemy = &runtime->enemies[i];
         float distance;
         strike_hitgroup group;
-        if (enemy->team == (int)runtime->match.player_team || !strike_enemy_alive(enemy)) continue;
+        if (!strike_enemy_alive(enemy)) continue;
         if (strike_trace_body(enemy->pos,enemy->yaw,enemy->crouching,origin,direction,
                              best_distance,&distance,&group) &&
             distance < best_distance) {
@@ -302,10 +303,11 @@ strike_combat_result strike_combat_melee(strike_combat *combat,
         result.damage = damage;
         result.killed = strike_match_runtime_apply_hit(runtime, enemy->id, damage, 0,
                                                             runtime->player.pos, weapon->def.armor_pen,best_group);
-        ++combat->hits;
-        if (result.headshot) ++combat->headshots;
-        if (result.killed) ++combat->kills;
-        add_impact(combat, result.end_position, STRIKE_MAT_PLASTER);
+        if(enemy->team!=(int)runtime->match.player_team){
+            ++combat->hits;
+            if (result.headshot) ++combat->headshots;
+            if (result.killed) ++combat->kills;
+        }
     }
     add_tracer(combat, origin, result.end_position, result.hit, result.headshot, false, result.target_id);
     return result;

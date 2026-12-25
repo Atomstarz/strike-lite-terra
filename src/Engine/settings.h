@@ -36,7 +36,7 @@ typedef struct strike_settings {
     bool msaa;
     int enemy_color;
 
-    float volume;
+    float volume, volume_weapons, volume_steps, volume_objectives, volume_ui;
 
     int cross_size, cross_thick, cross_gap, cross_color, cross_alpha;
     bool cross_dynamic, cross_dot, cross_outline, cross_t;

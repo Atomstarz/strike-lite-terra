@@ -20,6 +20,19 @@ bool strike_command(strike_game_loop *g,const char *line,char *out,size_t cap)
     int n=sscanf(line,"%31s %31s %c",key,arg,&extra);
     if(n<1 || n>2)return reply(out,cap,"Формат команды — имя и одно значение");
     strike_player *p=&g->runtime.player;
+    if(!strcmp(key,"boost")){
+        if(n==2 && !strcmp(arg,"off")){
+            strike_boost_cancel(&g->runtime);
+            snprintf(out,cap,"Подсадка отменена");
+            return true;
+        }
+        if(n!=1)return reply(out,cap,"boost / boost off");
+        if(g->runtime.boost.mounted)return reply(out,cap,"Уже на опоре. Отмена через boost off");
+        int id=strike_boost_request(&g->runtime);
+        if(!id)return reply(out,cap,"Наведитесь на союзника на расстоянии до 6 м");
+        snprintf(out,cap,"Союзник %d присел на 8 секунд. Запрыгните на него",id);
+        return true;
+    }
     if(n==1){
         if(!strcmp(key,"velocity"))
             snprintf(out,cap,"XZ %.3f m/s    Y %.3f m/s",strike_player_speed2d(p),p->vel.y);

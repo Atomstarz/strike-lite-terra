@@ -42,6 +42,7 @@ typedef struct strike_player {
 
     int current;
     bool scoped;
+    float scope_remaining; /* Секунды до полной точности. */
     bool frozen;
     bool kit;
     float armor;

@@ -22,6 +22,11 @@ if [[ -n ${RAYLIB_DIR:-} ]]; then
     flags+=("-I$RAYLIB_DIR/include")
     libs=("$RAYLIB_DIR/libraylib.a" -lm -ldl -pthread -l:libGL.so.1)
     "$compiler" "${flags[@]}" app/*.c "$out"/*.o "${libs[@]}" -o "$out/strike_lite"
+    if [[ ${AUDIO_TEST:-0} == 1 ]]; then
+        "$compiler" "${flags[@]}" tools/audio_probe.c app/audio_raylib.c "$out"/*.o "${libs[@]}" -o "$out/probe"
+        echo 'pcm.!default { type null }' > "$out/alsa-null.conf"
+        ALSA_CONFIG_PATH="$out/alsa-null.conf" "$out/probe"
+    fi
     if [[ ${PREVIEW:-0} == 1 ]]; then
         "$compiler" "${flags[@]}" tools/preview_egl.c app/surfaces.c app/viewmodel.c "$out"/*.o "${libs[@]}" -l:libEGL.so.1 -o "$out/render"
         "$compiler" "${flags[@]}" tools/ui_egl.c app/interface.c app/operator.c app/surfaces.c app/viewmodel.c "$out"/*.o "${libs[@]}" -l:libEGL.so.1 -o "$out/ui"

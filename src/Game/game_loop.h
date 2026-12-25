@@ -30,7 +30,16 @@ typedef struct strike_range_feedback {
     bool last_counter, counter, has_shot, moving_shot, wall;
 } strike_range_feedback;
 
+typedef struct sl_stride {
+    mv_vec3 last;
+    float distance;
+    bool foot;
+} sl_stride;
+
 typedef struct strike_game_loop {
+    sl_stride stride[1+STRIKE_MATCH_MAX_BOTS];
+    strike_runtime_event_fn event_callback;
+    void *event_context;
     strike_rating rating;
     struct {
         bool saved,compact,paid,stats;
@@ -53,8 +62,7 @@ typedef struct strike_game_loop {
     bool quit_requested;
     bool show_ballistics;
     bool shot_noise;
-    bool jump_latch, ladder_blocked, climbing;
-    double box_time;
+    bool ladder_blocked, climbing;
     strike_input_frame pending;
     float original_rate;
     double fixed_accumulator; /* секунды, остаток между фиксированными шагами */

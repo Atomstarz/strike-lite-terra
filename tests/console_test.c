@@ -52,11 +52,12 @@ static void exercise(int map)
     assert(p->punch_pitch>0 && strike_player_spread_degrees(p)>0);
     assert(strike_command(&g,"reset",out,sizeof out) && p->recoil_scale==1 && p->base_scale==1);
     float pitch=p->punch_pitch;
-    strike_match_runtime_apply_damage(&g.runtime,0,0,1,p->pos,1);
+    int attacker=g.runtime.enemies[map==STRIKE_MAP_BOXES?4:0].id;
+    strike_match_runtime_apply_damage(&g.runtime,0,0,attacker,p->pos,1);
     assert(p->punch_pitch==pitch && p->slow==0);
-    strike_match_runtime_apply_damage(&g.runtime,0,15,1,p->pos,1);
+    strike_match_runtime_apply_damage(&g.runtime,0,15,attacker,p->pos,1);
     assert(p->punch_pitch>pitch && fabsf(p->slow-.15f)<.00001f);
-    strike_match_runtime_apply_damage(&g.runtime,0,1,1,p->pos,1);
+    strike_match_runtime_apply_damage(&g.runtime,0,1,attacker,p->pos,1);
     assert(fabsf(p->slow-.15f)<.00001f);
     for(int i=0;i<16;i++)strike_game_loop_update(&g,1.f/64);
     assert(p->slow==0);

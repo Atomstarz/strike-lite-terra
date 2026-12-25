@@ -36,7 +36,7 @@ typedef struct strike_weapon_def {
     bool automatic;
     float base_spread, move_spread, spray_inc, max_spray, range;
     bool melee;
-    float backstab, zoom_fov, hip_spread;
+    float backstab, zoom_fov, hip_spread, scope_settle;
     int sound; /* 0 pistol, 1 rifle, 2 sniper, 3 knife */
     int price;
     int slot; /* 0 primary, 1 secondary, 2 melee */

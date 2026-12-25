@@ -39,8 +39,89 @@ static void armor_case(int weapon,int head,int expected)
     strike_match_runtime_destroy(&r);
 }
 
+static void friendly_fire(void)
+{
+    strike_settings s;
+    strike_settings_default(&s);
+    s.map=STRIKE_MAP_BOXES;
+    strike_match_runtime r;
+    assert(strike_match_runtime_init(&r,&s,NULL,NULL,44,NULL,NULL));
+    assert(strike_match_runtime_start(&r));
+    strike_match_runtime_update(&r,6,false,false,false);
+    r.level.box_count=0;
+    for(size_t i=0;i<r.enemy_count;i++)r.enemies[i].pos.x=500;
+    strike_enemy *ally=&r.enemies[0],*foe=&r.enemies[4];
+    assert(ally->team==(int)r.match.player_team && foe->team!=ally->team);
+    r.player.yaw=r.player.pitch=0;
+    mv_vec3 eye=strike_player_eye_position(&r.player);
+    ally->pos=mv_vec3_add(eye,(mv_vec3){0,-1.15f,-2});
+    foe->pos=mv_vec3_add(eye,(mv_vec3){0,-1.15f,-5});
+    ally->armor=0;
+    int money=r.player_wallet.money=1000;
+    strike_combat combat;
+    strike_combat_init(&combat,1);
+    strike_combat_result shot=strike_combat_fire(&combat,&r,0);
+    assert(shot.hit && shot.target_id==ally->id && !shot.killed);
+    assert(fabsf((100-ally->hp)-shot.damage*.35f)<.0001f && foe->hp==100 && combat.hits==0);
+    assert(r.player_wallet.money==money);
+    r.player.punch_pitch=r.player.punch_yaw=0;
+    ally->hp=1;
+    shot=strike_combat_fire(&combat,&r,0);
+    assert(shot.killed && !r.kills && !r.round_kills && !combat.kills);
+    assert(r.player_wallet.money==money-300);
+    assert(!strike_match_runtime_apply_damage(&r,ally->id,1000,0,eye,1));
+    assert(r.player_wallet.money==money-300);
+    strike_enemy_respawn(ally,ally->pos,0);
+    ally->hp=1;
+    strike_player_select_slot(&r.player,2);
+    r.player.punch_pitch=r.player.punch_yaw=0;
+    shot=strike_combat_melee(&combat,&r);
+    assert(shot.killed && shot.target_id==ally->id && !r.kills && !combat.kills);
+    assert(r.player_wallet.money==money-600);
+    strike_enemy_respawn(ally,ally->pos,0);
+    ally->money=70;
+    r.player.armor=100;
+    r.player.hp=100;
+    assert(!strike_match_runtime_apply_damage(&r,0,80,ally->id,ally->pos,.5f));
+    assert(r.player.hp==86 && r.player.armor==86);
+    assert(strike_match_runtime_apply_damage(&r,0,500,ally->id,ally->pos,1));
+    assert(ally->money==0);
+    printf("Свой огонь: АК и нож, два штрафа по $300, защита от повторного списания, броня и нулевой баланс проверены\n");
+    strike_match_runtime_destroy(&r);
+}
+
+static void bot_interception(bool player_between)
+{
+    strike_settings s;
+    strike_settings_default(&s);
+    s.map=STRIKE_MAP_BOXES;
+    strike_match_runtime r;
+    assert(strike_match_runtime_init(&r,&s,NULL,NULL,44,NULL,NULL));
+    assert(strike_match_runtime_start(&r));
+    strike_match_runtime_update(&r,6,false,false,false);
+    r.level.box_count=0;
+    for(size_t i=0;i<r.enemy_count;i++)r.enemies[i].state=STRIKE_ENEMY_DEAD;
+    strike_enemy *shooter=&r.enemies[0],*ally=&r.enemies[1],*foe=&r.enemies[4];
+    strike_enemy_respawn(shooter,(mv_vec3){0},0);
+    strike_enemy_respawn(foe,(mv_vec3){0,0,-6},STRIKE_PI);
+    mv_vec3 between={.16f,0,-1.2f};
+    if(player_between)strike_player_reset(&r.player,between);
+    else strike_enemy_respawn(ally,between,0);
+    shooter->state=STRIKE_ENEMY_ATTACK;
+    shooter->fire_timer=0;
+    shooter->hold=true;
+    shooter->skill=2;
+    strike_match_runtime_update(&r,1.f/64,false,false,false);
+    assert(r.bot_shots[0]==1 && foe->hp==100);
+    assert((player_between?r.player.hp:ally->hp)<100);
+    strike_match_runtime_destroy(&r);
+}
+
 int main(void)
 {
+    friendly_fire();
+    bot_interception(true);
+    bot_interception(false);
     armor_case(0,1,1);
     armor_case(0,0,4);
     armor_case(1,1,2);

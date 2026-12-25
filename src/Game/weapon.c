@@ -676,6 +676,7 @@ void strike_weapon_profiles(strike_weapon_catalog *catalog,const char *path)
         TUNE(range_mod,"range_mod",.01f,1);
         TUNE(damage,"damage",1,500);
         TUNE(hip_spread,"hip_spread",0,20);
+        TUNE(scope_settle,"scope_settle",0,1);
         TUNE(interval,"interval",.02f,5);
         TUNE(max_speed,"max_speed",1,500);
         TUNE(max_speed_scoped,"max_speed_scoped",0,500);

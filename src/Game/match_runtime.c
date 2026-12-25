@@ -109,6 +109,7 @@ static void runtime_start_world_round(strike_match_runtime *runtime)
             e->rifle=e->kit=false;
         }
     }
+    runtime->boost=(strike_boost){0};
     runtime->round_kills=0;
     memset(runtime->refund,0,sizeof runtime->refund);
     memset(runtime->drops,0,sizeof runtime->drops);
@@ -183,9 +184,18 @@ static void runtime_start_world_round(strike_match_runtime *runtime)
                        player_spawn, player_spawn, NULL);
 }
 
+static bool same_team(const strike_match_runtime *r,int a,int b)
+{
+    if(a<0 || b<0 || a==b)return false;
+    int side=strike_match_runtime_team_of(r,a);
+    return side>=0 && side==strike_match_runtime_team_of(r,b);
+}
+
 static void runtime_on_kill(strike_match_runtime *runtime, int killer_id, int victim_id,
                             mv_vec3 victim_position)
 {
+    if(runtime->boost.slot && (victim_id==0 ||
+       runtime->enemies[runtime->boost.slot-1].id==victim_id))strike_boost_cancel(runtime);
     int reward = 300;
     if (killer_id == 0) {
         const strike_weapon *weapon = strike_player_weapon_const(&runtime->player);
@@ -195,7 +205,10 @@ static void runtime_on_kill(strike_match_runtime *runtime, int killer_id, int vi
             ++runtime->round_kills;
         }
     }
-    strike_match_runtime_add_money(runtime, killer_id, reward);
+    if(same_team(runtime,killer_id,victim_id))
+        strike_match_runtime_add_money(runtime,killer_id,-300);
+    else if(killer_id!=victim_id)
+        strike_match_runtime_add_money(runtime,killer_id,reward);
     if(runtime->level.map_id!=STRIKE_MAP_BOXES)strike_match_runtime_drop_bomb(runtime, victim_id, victim_position);
 
     if (victim_id == 0) {
@@ -219,6 +232,36 @@ static void runtime_on_kill(strike_match_runtime *runtime, int killer_id, int vi
     }
 }
 
+/* ИИ выбирает противника, а выпущенная пуля пересекает любого живого
+   участника. Сначала ищем ближайшее тело, затем считаем преграды перед ним. */
+static void resolve_bot_shot(strike_match_runtime *r,const strike_enemy *shooter,
+                             const strike_weapon_def *gun,strike_enemy_event *shot)
+{
+    mv_vec3 dir=shot->direction;
+    float nearest=gun->range;
+    int victim=-1;
+    strike_hitgroup zone=HIT_CHEST;
+    if(strike_player_alive(&r->player) &&
+       strike_trace_body(r->player.pos,r->player.yaw,r->player.crouching,
+                         shot->from,dir,nearest,&nearest,&zone))victim=0;
+    for(size_t j=0;j<r->enemy_count;j++){
+        const strike_enemy *other=&r->enemies[j];
+        if(shooter==other || !strike_enemy_alive(other))continue;
+        if(strike_trace_body(other->pos,other->yaw,other->crouching,shot->from,dir,
+                             nearest,&nearest,&zone))victim=other->id;
+    }
+    shot->target_id=victim;
+    shot->hit=false;
+    shot->damage=0;
+    if(victim<0)return;
+    float retained=strike_cover_retention(&r->level,shot->from,dir,nearest,gun->pen_power);
+    if(retained<=0)return;
+    shot->hit=true;
+    shot->group=zone;
+    shot->to=mv_vec3_add(shot->from,mv_vec3_scale(dir,nearest));
+    shot->damage=strike_hit_damage(gun,zone,nearest)*retained;
+}
+
 static void runtime_update_bots(strike_match_runtime *runtime, float dt,
                                 bool player_shot_noise)
 {
@@ -236,6 +279,11 @@ static void runtime_update_bots(strike_match_runtime *runtime, float dt,
         size_t j;
         strike_enemy_event result;
         if (!strike_enemy_alive(enemy)) continue;
+        if(runtime->boost.slot==i+1){
+            enemy->hit_flash=fmaxf(0,enemy->hit_flash-dt);
+            enemy->slow=fmaxf(0,enemy->slow-2*dt);
+            continue;
+        }
 
         if (enemy->team != (int)runtime->match.player_team &&
             strike_player_alive(&runtime->player)) {
@@ -281,21 +329,11 @@ static void runtime_update_bots(strike_match_runtime *runtime, float dt,
         if (!result.fired) continue;
         const char *id=enemy->rifle?(enemy->team==STRIKE_TEAM_ATTACK?"ak47":"m4"):"pistol";
         const strike_weapon_def *gun=strike_weapon_find(&runtime->weapons,id);
-        if(gun && result.target_distance>0){
-            float d=result.target_distance;
-            float retained=1;
-            if(!result.hit){
-                mv_vec3 dir=mv_vec3_normalize(mv_vec3_sub(result.to,result.from));
-                retained=strike_cover_retention(&runtime->level,result.from,dir,d,gun->pen_power);
-                if(retained>0)result.to=mv_vec3_add(result.from,mv_vec3_scale(dir,d));
-            }
-            result.hit=d<=gun->range && retained>0;
-            result.damage=strike_hit_damage(gun,result.group,d)*retained;
-        }
+        if(gun)resolve_bot_shot(runtime,enemy,gun,&result);
         ++runtime->bot_shots[i];
         emit_runtime_event(runtime, STRIKE_RUNTIME_BOT_SHOT, enemy->id,
                            result.target_id, enemy->team, result.damage,
-                           result.hit, result.from, result.to, NULL);
+                           result.hit, result.from, result.to, id);
         if (result.hit) {
             (void)strike_match_runtime_apply_hit(runtime, result.target_id,
                 result.damage, enemy->id, enemy->pos, gun?gun->armor_pen:.5f,result.group);
@@ -630,6 +668,8 @@ bool strike_match_runtime_apply_hit(strike_match_runtime *runtime,int victim_id,
     bool killed = false;
     if (runtime == NULL || !runtime->started || !isfinite(armor_penetration) || !isfinite(damage) || damage <= 0.0f)
         return false;
+    /* Масштабируем до брони, чтобы союзный огонь не снимал полный запас. */
+    if(same_team(runtime,attacker_id,victim_id))damage*=.35f;
     armor_penetration = clamp_float(armor_penetration, 0.0f, 1.0f);
 
     if (victim_id == 0) {

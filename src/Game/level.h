@@ -21,7 +21,8 @@ typedef enum strike_material {
     STRIKE_MAT_CONCRETE = 1,
     STRIKE_MAT_WOOD = 2,
     STRIKE_MAT_METAL = 3,
-    STRIKE_MAT_PLASTER = 4
+    STRIKE_MAT_PLASTER = 4,
+    STRIKE_MAT_SAND, STRIKE_MAT_GRAVEL, STRIKE_MAT_WATER
 } strike_material;
 
 static inline float strike_material_penetration(strike_material material)
@@ -71,7 +72,16 @@ typedef enum strike_map_id {
 /* Лестница на грани, обращённой к +Z. Нулевая высота отключает её. */
 typedef struct strike_ladder { float x,z,top; } strike_ladder;
 
+/* Сменные плоские покрытия поверх базового пола. Высота и коллизии
+   общие, визуализация и звук используют одни границы. */
+typedef struct strike_floor_patch {
+    float x0,x1,z0,z1;
+    strike_material material;
+} strike_floor_patch;
+
 typedef struct strike_level {
+    const strike_floor_patch *patches;
+    size_t patch_count;
     strike_ladder ladder;
     strike_level_box *boxes;
     strike_ray_box_hit *shot_hits; /* Буфер карты для последовательной трассировки. */

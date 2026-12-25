@@ -312,6 +312,9 @@ static void update_defusal(strike_objectives *objectives, float dt,
                     carrier->hold = planting;
                 }
             }
+            if(planting && objectives->plant_progress==0)
+                emit_event(objectives,STRIKE_OBJECTIVE_PLANT_STARTED,objectives->bomb_carrier,
+                           0,carrier_position,carrier_position);
             if (planting) objectives->plant_progress += dt;
             else objectives->plant_progress = 0.0f;
 
@@ -371,6 +374,9 @@ static void update_defusal(strike_objectives *objectives, float dt,
         }
 
         if (candidate != objectives->defuser) {
+            if(candidate>=0)
+                emit_event(objectives,STRIKE_OBJECTIVE_DEFUSE_STARTED,candidate,0,
+                           objectives->bomb_position,objectives->bomb_position);
             objectives->defuser = candidate;
             objectives->defuse_progress = 0.0f;
         }

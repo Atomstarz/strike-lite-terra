@@ -81,6 +81,7 @@ void strike_settings_default(strike_settings *s)
     s->fov = 75.0f; s->max_fps = 144; s->show_fps = true;
     s->quality = 2; s->msaa = true;
     s->volume = 0.6f;
+    s->volume_weapons=s->volume_steps=s->volume_objectives=s->volume_ui=1;
     s->cross_size = 8; s->cross_thick = 2; s->cross_gap = 3;
     s->cross_alpha = 235; s->cross_dynamic = true; s->cross_outline = true;
     s->difficulty = 1; s->show_hints = true;
@@ -105,6 +106,10 @@ void strike_settings_clamp(strike_settings *s)
     s->max_fps = clamp_int(s->max_fps, 0, 1000);
     s->quality = clamp_int(s->quality, 0, 2);
     s->enemy_color = clamp_int(s->enemy_color, 0, 3);
+    s->volume_weapons = clamp_float(s->volume_weapons, 1, 0, 1);
+    s->volume_steps = clamp_float(s->volume_steps, 1, 0, 1);
+    s->volume_objectives = clamp_float(s->volume_objectives, 1, 0, 1);
+    s->volume_ui = clamp_float(s->volume_ui, 1, 0, 1);
     s->volume = clamp_float(s->volume, 0.6f, 0.0f, 1.0f);
     s->cross_size = clamp_int(s->cross_size, 0, 20);
     s->cross_thick = clamp_int(s->cross_thick, 1, 6);
@@ -165,6 +170,10 @@ static void apply_setting(strike_settings *s, const char *key, const char *value
     BOOL_FIELD("msaa", msaa)
     INT_FIELD("enemy_color", enemy_color)
     FLOAT_FIELD("volume", volume)
+    FLOAT_FIELD("volume_weapons", volume_weapons)
+    FLOAT_FIELD("volume_steps", volume_steps)
+    FLOAT_FIELD("volume_objectives", volume_objectives)
+    FLOAT_FIELD("volume_ui", volume_ui)
     INT_FIELD("cross_size", cross_size)
     INT_FIELD("cross_thick", cross_thick)
     INT_FIELD("cross_gap", cross_gap)
@@ -281,7 +290,9 @@ bool strike_settings_save(const strike_settings *settings, const char *path)
         "invert_y=%d\ntoggle_aim=%d\ntoggle_crouch=%d\n"
         "res_w=%d\nres_h=%d\ndisplay_mode=%d\nfullscreen=%d\nvsync=%d\n"
         "fov=%.9g\nmax_fps=%d\nshow_fps=%d\nquality=%d\nmsaa=%d\nenemy_color=%d\n"
-        "volume=%.9g\ncross_size=%d\ncross_thick=%d\ncross_gap=%d\ncross_color=%d\ncross_alpha=%d\n"
+        "volume=%.9g\n"
+        "volume_weapons=%.9g\nvolume_steps=%.9g\nvolume_objectives=%.9g\nvolume_ui=%.9g\n"
+        "cross_size=%d\ncross_thick=%d\ncross_gap=%d\ncross_color=%d\ncross_alpha=%d\n"
         "cross_dynamic=%d\ncross_dot=%d\ncross_outline=%d\ncross_t=%d\n"
         "difficulty=%d\nshow_hints=%d\nmode=%d\nmap=%d\nside=%d\n"
         "enemy_bots=%d\nally_bots=%d\nrounds_to_win=%d\n"
@@ -292,7 +303,8 @@ bool strike_settings_save(const strike_settings *settings, const char *path)
         s.invert_y, s.toggle_aim, s.toggle_crouch,
         s.res_w, s.res_h, s.display_mode, s.display_mode != 0, s.vsync,
         (double)s.fov, s.max_fps, s.show_fps, s.quality, s.msaa, s.enemy_color,
-        (double)s.volume, s.cross_size, s.cross_thick, s.cross_gap, s.cross_color, s.cross_alpha,
+        (double)s.volume, (double)s.volume_weapons, (double)s.volume_steps, (double)s.volume_objectives, (double)s.volume_ui,
+        s.cross_size, s.cross_thick, s.cross_gap, s.cross_color, s.cross_alpha,
         s.cross_dynamic, s.cross_dot, s.cross_outline, s.cross_t,
         s.difficulty, s.show_hints, s.mode, s.map, s.side,
         s.enemy_bots, s.ally_bots, s.rounds_to_win,

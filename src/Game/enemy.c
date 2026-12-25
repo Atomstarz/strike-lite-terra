@@ -52,7 +52,7 @@ bool strike_enemy_alive(const strike_enemy *enemy)
 mv_vec3 strike_enemy_eye_position(const strike_enemy *enemy)
 {
     if (enemy == NULL) return mv_vec3_make(0.0f, 0.0f, 0.0f);
-    return mv_vec3_add(enemy->pos, mv_vec3_make(0.0f, enemy->crouching?1.17f:1.6f, 0.0f));
+    return mv_vec3_add(enemy->pos, mv_vec3_make(0.0f, 1.6f-.43f*enemy->crouching, 0.0f));
 }
 
 mv_vec3 strike_enemy_forward(const strike_enemy *enemy)
@@ -317,12 +317,12 @@ strike_enemy_event strike_enemy_update(strike_enemy *enemy, float dt,
             float dx=random_range(enemy,-error,error);
             float dy=random_range(enemy,-error,error);
             mv_vec3 aim=mv_vec3_add(seen->pos,mv_vec3_make(-target_direction.z*dx,
-                    (seen->crouching?.84f:1.13f)+dy,target_direction.x*dx));
+                    (1.13f-.29f*seen->crouching)+dy,target_direction.x*dx));
             mv_vec3 dir=mv_vec3_normalize(mv_vec3_sub(aim,event.from));
             float depth=distance+3,wall=depth;
             event.hit=strike_trace_body(seen->pos,seen->yaw,seen->crouching,
                                          event.from,dir,depth,&depth,&event.group);
-            if(event.hit)event.target_distance=depth;
+            event.direction=dir;
             if(world && world->raycast && world->raycast(world->context,event.from,dir,depth,&wall)){
                 depth=wall;
                 event.hit=false;
@@ -398,7 +398,7 @@ bool strike_enemy_take_damage(strike_enemy *enemy, float damage, mv_vec3 from)
 }
 
 /* Локальные координаты от ступней. Те же объёмы рисует режим Boxes. */
-strike_aabb strike_zone_box(strike_hitgroup group, bool duck)
+strike_aabb strike_zone_box(strike_hitgroup group, float duck)
 {
     static const strike_aabb zones[HIT_ZONE_COUNT]={
         [HIT_CHEST]   ={{-.23f,.96f,-.18f},{.23f,1.45f,.18f}},
@@ -410,7 +410,8 @@ strike_aabb strike_zone_box(strike_hitgroup group, bool duck)
         [HIT_LEG_R]   ={{0,0,-.14f},{.22f,.72f,.14f}}
     };
     strike_aabb b=zones[group];
-    if(duck){ b.min.y*=1.35f/1.85f; b.max.y*=1.35f/1.85f; }
+    float scale=1-.5f*duck/1.85f;
+    b.min.y*=scale; b.max.y*=scale;
     return b;
 }
 
@@ -419,7 +420,7 @@ static mv_vec3 local_direction(mv_vec3 v,float c,float s)
     return mv_vec3_make(c*v.x+s*v.z,v.y,c*v.z-s*v.x);
 }
 
-bool strike_trace_body(mv_vec3 feet,float yaw,bool duck,mv_vec3 origin,
+bool strike_trace_body(mv_vec3 feet,float yaw,float duck,mv_vec3 origin,
                        mv_vec3 dir,float limit,float *distance,strike_hitgroup *zone)
 {
     const float c=cosf(yaw),s=sinf(yaw);

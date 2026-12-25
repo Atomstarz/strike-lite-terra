@@ -14,6 +14,14 @@ extern int glGetError(void);
 #define W 960
 #define H 600
 #endif
+static void check_audio(void *ctx,strike_sound_id id,float gain,float pitch,float pan)
+{
+    if(id==STRIKE_SOUND_STEP_CONCRETE){
+        float *last=ctx;
+        assert(gain>0 && pitch==1);
+        *last=pan;
+    }
+}
 int main(int argc,char **argv){
  (void)argc;(void)argv;
  E d=eglGetDisplay(NULL),cfg;
@@ -36,14 +44,18 @@ int main(int argc,char **argv){
  strike_weapon_catalog list;
  strike_weapon_catalog_default(&list);sl_expand(&list);
  assert(strike_game_loop_init(&game,&settings,&list,NULL,NULL,42,NULL,NULL));
+ float pan=.5f;
+ strike_game_loop_set_audio_callback(&game,check_audio,&pan);
  sl_ui u;
  sl_ui_init(&u,&game);
  assert(u.font.glyphCount>150);
  const int clicks[][2]={{0,0},{870,60},{440,277},{516,178},{712,175},{198,410},{355,410},{521,410},{779,380},{700,60},{0,0},{140,270},
     {0,0},{470,60},{336,381},{247,570},{0,0},{565,162},{0,0},
     {870,60},{740,568},{0,0},{450,160},{0,0},{720,410},{450,340},{720,525},
-    {1000,605},{730,568},{190,604},{705,605},{230,635}};
- for(int i=0;i<32;i++){
+    {1000,605},{730,568},{190,604},{705,605},{230,635},
+    {870,60},{1050,177},{385,373},{770,282},{750,590},{753,487},{984,487}};
+ for(int i=0;i<39;i++){
+    if(i==32){game.state=STRIKE_GAME_LOOP_MENU;u.page=0;}
     if(i==31){game.state=STRIKE_GAME_LOOP_MENU;u.page=0;}
     if(i==19){strike_game_loop_set_paused(&game,true);u.tab=0;}
     rlClearColor(139,186,215,255);rlClearScreenBuffers();
@@ -65,6 +77,12 @@ int main(int argc,char **argv){
     sl_ui_draw(&u,&game,weapon,W,H,mouse,mouse.x>0,mouse.x>0,1);
     rlDrawRenderBatchActive();
     assert(glGetError()==0);
+    if(i==33)assert(u.tab==4);
+    if(i==37)assert(pan<.1f);
+    if(i==38)assert(pan>.9f);
+    if(i==34)assert(game.settings.volume_steps>.5f && game.settings.volume_steps<.55f);
+    if(i==35)assert(game.settings.volume_objectives<.25f && game.settings.volume_weapons==1);
+    if(i==36)assert(game.settings.volume_steps==1 && game.settings.volume_objectives==1);
     if(i==2)assert(game.settings.sensitivity>4);
     if(i==3)assert(u.tab==1);
     if(i==5)assert(game.settings.max_fps==60);
