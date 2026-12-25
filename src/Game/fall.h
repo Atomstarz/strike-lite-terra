@@ -16,5 +16,6 @@ typedef struct {
     bool active;
 } sl_fall;
 
+void sl_pose_joints(mv_vec3 p[SL_JOINTS],bool ct,bool rifle,float walk,float breath,float duck);
 void sl_fall_update(sl_fall *body,const strike_enemy *enemy,const strike_level *level,float dt);
 #endif

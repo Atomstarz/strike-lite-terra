@@ -1,3 +1,4 @@
+#include "terra.h"
 #include "raylib.h"
 #include "rlgl.h"
 #include "interface.h"
@@ -131,7 +132,8 @@ static void draw_world(Shader surface, const strike_game_loop *game, const strik
     const strike_match_runtime *runtime = &game->runtime;
     const strike_level *level = &runtime->level;
     size_t i;
-    strike_draw_level(level,surface);
+    if(level->map_id!=STRIKE_MAP_TERRA || !sl_terra_draw(level,game->settings.quality==0))
+        strike_draw_level(level,surface);
     if(level->map_id==STRIKE_MAP_BOXES){
         BeginShaderMode(surface);
         const strike_enemy *spectated=sl_follow_ally(runtime);
@@ -205,6 +207,18 @@ static void draw_world(Shader surface, const strike_game_loop *game, const strik
 
     mv_vec3 eye=strike_player_eye_position(&runtime->player);
     mv_vec3 forward=strike_player_aim_direction(&runtime->player);
+    if(level->map_id==STRIKE_MAP_TERRA){
+        for(i=0;i<runtime->enemy_count;i++){
+            const strike_enemy *e=&runtime->enemies[i];
+            if(!strike_enemy_alive(e) || e->pos.y>.03f)continue;
+            rlPushMatrix();
+            rlTranslatef(e->pos.x,.007f,e->pos.z);
+            rlScalef(1,.01f,.78f);
+            DrawCylinder((Vector3){0},.36f,.36f,.1f,14,(Color){43,34,32,55});
+            DrawCylinder((Vector3){0,1,0},.243f,.243f,.1f,14,(Color){35,29,25,72});
+            rlPopMatrix();
+        }
+    }
     BeginShaderMode(surface);
     for (i = 0; i < runtime->enemy_count; ++i) {
         const strike_enemy *enemy = &runtime->enemies[i];
@@ -223,9 +237,8 @@ static void draw_world(Shader surface, const strike_game_loop *game, const strik
         float step=sinf(anim*.17f+(float)i)*fminf(1,enemy->speed_now*.35f);
         rlPushMatrix();
         rlTranslatef(enemy->pos.x,enemy->pos.y,enemy->pos.z);
-        if(enemy->crouching>0)rlScalef(1,1-.5f*enemy->crouching/1.85f,1);
         sl_operator((Vector3){0},enemy->yaw,enemy->team==STRIKE_TEAM_DEFEND,step,
-                    sinf(anim*.04f+(float)i),game->settings.quality>0 && mv_vec3_dot(delta,delta)<625,
+                    sinf(anim*.04f+(float)i),enemy->crouching,enemy->rifle,game->settings.quality>0 && mv_vec3_dot(delta,delta)<625,
                     team_color);
         rlPopMatrix();
     }
@@ -419,6 +432,7 @@ static void draw_hud(const strike_game_loop *game, const strike_net *network)
     }else{
         DrawText(line, 22, 16, 20, RAYWHITE);
         (void)snprintf(line, sizeof(line), "%02d:%02d", timer / 60, timer % 60);
+        DrawRectangle(width/2-51,57,102,40,(Color){7,10,15,175});
         DrawText(line, width / 2 - 32, 68, 24, (Color){245, 220, 165, 255});
     }
 
@@ -442,7 +456,7 @@ static void draw_hud(const strike_game_loop *game, const strike_net *network)
     DrawText(line, 30, height - 39, 18, (Color){235, 194, 100, 255});
 
     if (weapon != NULL) {
-        if(boxes)DrawRectangle(width-274,height-82,256,66,(Color){7,10,15,200});
+        DrawRectangle(width-274,height-82,256,66,(Color){7,10,15,200});
         (void)snprintf(line, sizeof(line), "%s", weapon->def.name);
         DrawText(line, width - 260, height - 74, 20, RAYWHITE);
         if (weapon->def.melee) (void)snprintf(line, sizeof(line), "MELEE");
@@ -454,13 +468,15 @@ static void draw_hud(const strike_game_loop *game, const strike_net *network)
         sl_reticle(&game->settings,width/2,height/2,strike_player_spread_degrees(player));
     }
 
-    if (!boxes && game->settings.show_hints && runtime->match.phase == STRIKE_MATCH_FREEZE && player->hp > 0.0f)
+    if (!boxes && game->settings.show_hints && runtime->match.phase == STRIKE_MATCH_FREEZE && player->hp > 0.0f){
+        DrawRectangle(15,100,691,24,(Color){7,10,15,171});
         DrawText(TextFormat("%s: BUY   %s: USE / PLANT / DEFUSE   %s: WALK   %s: CROUCH   ESC: PAUSE",
             strike_input_key_name(keys[STRIKE_ACT_BUY],buy,sizeof buy),
             strike_input_key_name(keys[STRIKE_ACT_USE],use,sizeof use),
             strike_input_key_name(keys[STRIKE_ACT_QUIET],quiet,sizeof quiet),
             strike_input_key_name(keys[STRIKE_ACT_CROUCH],duck,sizeof duck)),
-                 22, 102, 16, (Color){226, 230, 220, 240});
+                 22, 103, 16, (Color){226, 230, 220, 240});
+    }
     if (!strike_player_alive(player))
         DrawText("YOU ARE DOWN — WAIT FOR THE ROUND TO END", width / 2 - 220, height / 2 + 45,
                  20, (Color){255, 165, 130, 255});
@@ -555,8 +571,9 @@ int main(int argc, char **argv)
         settings.map=STRIKE_MAP_FOUNDRY;
         settings.side=strike_net_is_host(&network)?0:1;
     }
-    if (argc>1 && strcmp(argv[1],"--foundry")==0) {
-        settings.map=STRIKE_MAP_FOUNDRY;
+    bool terra=argc>1 && !strcmp(argv[1],"--terra");
+    if (terra || (argc>1 && strcmp(argv[1],"--foundry")==0)) {
+        settings.map=terra ? STRIKE_MAP_TERRA : STRIKE_MAP_FOUNDRY;
         if (argc>2 && strcmp(argv[2],"ct")==0) settings.side=1;
         if (argc>2 && strcmp(argv[2],"t")==0) settings.side=0;
     }
@@ -589,7 +606,7 @@ int main(int argc, char **argv)
             if(!strcmp(argv[i],"--compact"))game.runtime.compact=true;
         }
     }
-    bool direct=start_boxes || network_enabled || (argc>1 && strcmp(argv[1],"--foundry")==0);
+    bool direct=terra || start_boxes || network_enabled || (argc>1 && strcmp(argv[1],"--foundry")==0);
     if (direct && !strike_game_loop_start_match(&game)) {
         TraceLog(LOG_ERROR, "Could not start the match");
         strike_game_loop_destroy(&game);
@@ -693,6 +710,8 @@ int main(int argc, char **argv)
         BeginDrawing();
         bool boxes=game.runtime.level.map_id==STRIKE_MAP_BOXES;
         bool lite=boxes || game.settings.quality==0;
+        sl_hand_quality(game.settings.quality==0);
+        if(game.runtime.level.map_id!=STRIKE_MAP_TERRA)sl_terra_release();
         Shader surface=boxes ? block_surface : lite ? fast_surface : full_surface;
         ClearBackground(boxes ? (Color){222,224,226,255} : lite ? (Color){132,198,246,255} : (Color){213,237,253,255});
         float pitch=game.state==STRIKE_GAME_LOOP_MENU ? 0 : strike_player_view_pitch(&game.runtime.player);
@@ -702,10 +721,11 @@ int main(int argc, char **argv)
         if(game.state==STRIKE_GAME_LOOP_MENU){
             Camera3D cam={{0,1.33f,27},{0,1.08f,23},{0,1,0},39,CAMERA_PERSPECTIVE};
             BeginMode3D(cam);
-            strike_draw_level(&game.runtime.level,surface);
+            if(game.runtime.level.map_id!=STRIKE_MAP_TERRA || !sl_terra_draw(&game.runtime.level,lite))
+                strike_draw_level(&game.runtime.level,surface);
             BeginShaderMode(surface);
             sl_operator((Vector3){.71f,.03f,23.65f},3.60f+.1f*sinf((float)GetTime()),game.settings.side==1,
-                .4f,sinf((float)GetTime()*2),true,game.settings.side?SKYBLUE:ORANGE);
+                .4f,sinf((float)GetTime()*2),0,true,true,game.settings.side?SKYBLUE:ORANGE);
             EndShaderMode();
             EndMode3D();
         }else{
@@ -725,7 +745,15 @@ int main(int argc, char **argv)
         bool ct=game.runtime.match.player_team==STRIKE_TEAM_DEFEND;
         strike_pose pose={0};
         if(visible){
-            pose=strike_pose_sample(active,ct,clock_time,phase,stride,
+            /* Дробная часть шага меняет только визуальную позу. */
+            strike_weapon sample=*active;
+            float fraction=fminf((float)game.fixed_accumulator,strike_player_tick_dt(player));
+            sample.since_equip+=fraction;
+            sample.since_shot+=fraction;
+            if(sample.inspect_timer>=0)sample.inspect_timer+=fraction;
+            if(sample.trick_spin_timer>=0)sample.trick_spin_timer+=fraction;
+            if(sample.reloading)sample.reload_timer=fmaxf(0,sample.reload_timer-fraction);
+            pose=strike_pose_sample(&sample,ct,clock_time,phase,stride,
                                                 fminf(8,fmaxf(-8,player->vel.y)));
             if(!console.open && game.state==STRIKE_GAME_LOOP_PLAYING && !game.buy_open){
                 const strike_input_frame *f=strike_game_loop_input(&game);
@@ -784,6 +812,7 @@ int main(int argc, char **argv)
 
     strike_input_set_captured(&game.input, false);
     sl_meter_close(&meter);
+    sl_terra_release();
     UnloadShader(block_surface);
     UnloadShader(block_hand);
     UnloadShader(full_surface);

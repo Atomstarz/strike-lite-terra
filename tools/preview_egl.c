@@ -1,4 +1,5 @@
 #include "surfaces.h"
+#include "terra.h"
 #include "Game/game_loop.h"
 #include "raymath.h"
 #include "rlgl.h"
@@ -57,6 +58,36 @@ static void check_muzzles(const strike_weapon_catalog *list,Shader shader)
     }
     printf("Muzzle alignment: %d flash positions checked\n",checked);
 }
+static void check_terra(void)
+{
+    strike_level level;
+    assert(strike_level_init(&level,STRIKE_MAP_TERRA,1));
+    rlMatrixMode(RL_MODELVIEW);
+    rlSetMatrixProjection(MatrixPerspective(70*DEG2RAD,(double)W/H,.01,100));
+    rlEnableDepthTest();
+    for(int pass=0;pass<4;pass++){
+        rlClearColor(255,0,255,255);rlClearScreenBuffers();
+        Vector3 eye=pass<2?(Vector3){0,1.64f,27}:(Vector3){-5,1.64f,17};
+        Vector3 target=Vector3Add(eye,(Vector3){0,0,-1});
+        rlSetMatrixModelview(MatrixLookAt(eye,target,(Vector3){0,1,0}));
+        assert(sl_terra_draw(&level,pass%2==1));
+        static unsigned char pixels[H][W*3];
+        glReadPixels(0,0,W,H,0x1907,0x1401,pixels);
+        assert(glGetError()==0);
+        unsigned min=255,max=0;
+        for(int y=1;y<H/2;y+=3)for(int x=1;x<W;x+=3){
+            unsigned green=pixels[y][3*x+1];
+            assert(green>0);
+            if(green>max)max=green;
+            if(green<min)min=green;
+        }
+        assert(max>min+45);
+        if(pass%2==1)sl_terra_release();
+    }
+    strike_level_destroy(&level);
+    puts("Terra — проход, двор, оба уровня качества и повторная загрузка проверены");
+}
+
 int main(int argc,char **argv){
  (void)argv;
  E d=eglGetDisplay(NULL),cfg;
@@ -79,6 +110,7 @@ int main(int argc,char **argv){
  strike_weapon_catalog list;
  strike_weapon_catalog_default(&list);sl_expand(&list);
  check_muzzles(&list,weapon);
+ check_terra();
  assert(strike_game_loop_init(&game,&settings,&list,NULL,NULL,42,NULL,NULL));
  assert(strike_game_loop_start_match(&game));
  assert(game.runtime.level.map_id==STRIKE_MAP_FOUNDRY);

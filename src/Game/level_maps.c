@@ -423,10 +423,94 @@ static void boxes_map(strike_level *l)
         box(l,-5*s,-2*s,1.1f,1.1f,1.1f,m,light);
     }
 }
+/* Свод состоит из неперекрывающихся секций. Один и тот же профиль
+   задаёт проход под домом для пуль, игрока и отрисовки. */
+static void arcade(strike_level *l,float x,float z,float depth,float top,mv_vec3 c)
+{
+    const float r=2.5f,y=2.45f;
+    box_y(l,x-r,y+r,z,x+r,top,z+depth,STRIKE_MAT_PLASTER,c);
+    for(int j=0;j<14;j++){
+        float da=1.570796327f/14;
+        float a=r*sinf(da*(float)j),b=r*sinf(da*(float)(j+1));
+        float h=y+r*cosf(da*((float)j+.5f));
+        for(int i=-1;i<=1;i+=2){
+            float s=(float)i;
+            float left=x+(i<0?-b:a);
+            box_y(l,left,h,z,left+(b-a),y+r,z+depth,STRIKE_MAT_CONCRETE,
+                  V(216+4*s,193,157));
+        }
+    }
+}
+
+static void terra_map(strike_level *l)
+{
+    const mv_vec3 apricot=V(220,146,101),cream=V(233,202,151),lemon=V(230,177,91),
+        wine=V(187,103,79),sage=V(149,179,161),stone=V(187,170,146),oak=V(155,113,74);
+    const strike_material rock=STRIKE_MAT_CONCRETE;
+    const mv_vec3 palette[]={cream,apricot,sage,lemon,wine};
+    /* Уличный фронт по краям и силуэт над крышами. */
+    for(int i=0;i<5;i++){
+        float p=-32+12.8f*(float)i;
+        for(int k=0;k<4;k++){
+            int n=(i*3+k)%5;
+            float h=6.7f+1.23f*(float)n;
+            if(k<2)platform(l,p,k?-39:32,p+12.8f,k?-32:39,h,STRIKE_MAT_PLASTER,palette[n]);
+            else platform(l,k==2?-39:32,p,k==2?-32:39,p+12.8f,h,STRIKE_MAT_PLASTER,palette[n]);
+        }
+    }
+    const struct {float x,z,u,v,h;mv_vec3 paint;} buildings[]={
+        {-32,20,-21,32,8,lemon},{-21,24,-13,32,6.6f,cream},
+        {16,23,26,32,8.5f,apricot},{26,17,32,32,10.5f,sage},
+        {-17,9,-7.5f,18,8.7f,apricot},{-2.5f,12,6,18,7.8f,lemon},
+        {6,10,14,18,9.3f,cream},{14,8,20,13,6.2f,wine},
+        {-32,3,-23,14,6.5f,sage},{-23,5,-20,11,8.5f,cream},
+        {-16,-5,-9,4,9.6f,lemon},{-9,-3,-5,3,7.2f,cream},
+        {8,-8,15,3,8.2f,sage},{15,-3,19,3,7.1f,apricot},
+        {25,-3,32,9,10.1f,lemon},{29,9,32,17,6.3f,cream},
+        {-12,-19,-4,-10,7.5f,wine},{-4,-17,2.5f,-11,11.1f,cream},
+        {7.5f,-19,14,-13,8.3f,apricot},{14,-25,19,-18,6.2f,lemon},
+        {-32,-32,-21,-19,9.8f,apricot},{-21,-32,-15,-24,7.8f,cream},
+        {21,-32,32,-21,8.5f,wine},{13,-32,21,-29,9.1f,sage},
+        {-2,-2,3,3,14,apricot},{-32,-15,-28,-5,6.2f,cream}
+    };
+    for(size_t i=0;i<COUNT(buildings);i++)
+        platform(l,buildings[i].x,buildings[i].z,buildings[i].u,buildings[i].v,
+                 buildings[i].h,STRIKE_MAT_PLASTER,buildings[i].paint);
+    arcade(l,-5,12,6,7.8f,cream);
+    arcade(l,5,-17,4,8.3f,lemon);
+    /* Двор A с террасой и коротким обходом. */
+    platform(l,-28,-17,-25,-6,1.2f,rock,stone);
+    stairs_z(l,-28,-25,-3.75f,-1,3,rock,stone);
+    box(l,-17,-12,2.8f,3,2.35f,STRIKE_MAT_WOOD,oak);
+    box(l,-19,-12,1.2f,2,1.15f,STRIKE_MAT_WOOD,oak);
+    box(l,-23,-4,4,1.3f,1.22f,rock,stone);
+    box(l,-12,-23,2,3,2.1f,rock,stone);
+    /* Двор B с поперечным подходом и закрытым прострелом от базы. */
+    box(l,26,-12,2.6f,4,2.3f,STRIKE_MAT_WOOD,oak);
+    box(l,23,-14,3.4f,1.5f,1.1f,rock,stone);
+    box(l,20,-5,2,3,1.4f,STRIKE_MAT_WOOD,oak);
+    box(l,25,14,2,3,2.3f,rock,stone);
+    box(l,3,8,4,1.4f,1.28f,rock,stone);
+    box(l,-8,21,3,1.4f,1.15f,rock,stone);
+    set_core(l,0,-6,V(82,109,111));
+    const float slot[]={0,-2,2,-4,4};
+    for(int i=0;i<5;i++){
+        l->attack_spawn[i]=V(slot[i],0,27);
+        l->defense_spawn[i]=V(-slot[i],0,-27);
+    }
+    zones(l,V(-21.5,0,-9),2.45f,V(21,0,-10),2.55f,V(0,0,6),2.1f);
+    const mv_vec3 a[]={V(-23,0,-16),V(-14,0,-10),V(5,0,-11),V(26,0,-16),V(18,0,-12)};
+    const mv_vec3 b[]={V(-5,0,7),V(-3,0,2),V(5,0,1),V(10,0,6),V(0,0,4)};
+    const mv_vec3 c[]={V(-4,0,-8),V(-7,0,-5),V(2,0,-9),V(5,0,-3),V(6,0,-7)};
+    const mv_vec3 d[]={V(-3,0,-4),V(3,0,-5),V(0,0,-3)};
+    holds(l,a,b,c,d);
+}
+
 bool strike_level_build_map(strike_level *level, int map_id)
 {
     if (level == NULL) return false;
     switch (map_id) {
+        case STRIKE_MAP_TERRA: terra_map(level);break;
         case STRIKE_MAP_BOXES: boxes_map(level);break;
         case STRIKE_MAP_FREIGHT: case STRIKE_MAP_BASTION: case STRIKE_MAP_RELAY: case STRIKE_MAP_RANGE: arena(level,map_id); break;
         case STRIKE_MAP_FOUNDRY: build_foundry(level); break;

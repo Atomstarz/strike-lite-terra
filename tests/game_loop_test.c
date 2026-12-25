@@ -156,6 +156,12 @@ static void test_scope_cycle(strike_input_backend backend)
             strike_game_loop_update(&g,dt);
             input.mouse_pressed[1]=false;
             input.mouse_down[1]=!toggle;
+            /* Клик во время доставания запоминается. До готовности зума нет. */
+            for(int i=0;w->cooldown>0;i++){
+                assert(!p->scoped && i<fps[k]);
+                strike_game_loop_update(&g,dt);
+            }
+            assert(p->scoped && w->since_equip>=w->equip_duration-.00001f);
             for(int i=0;i<fps[k];i++)strike_game_loop_update(&g,dt);
             assert(p->scoped && fabsf(g.current_fov-def->zoom_fov)<.01f);
             if(toggle){

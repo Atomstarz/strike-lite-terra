@@ -5,6 +5,7 @@
 /* Local units are centimetres and degrees. phase is distance-driven. */
 typedef struct {
     float x,y,z,pitch,yaw,roll,drop,reach,bolt,spin,flash;
+    float support,cycle,trigger,hinge; /* 0..1, угол рукояти в градусах */
 } strike_pose;
 strike_pose strike_pose_sample(const strike_weapon *w, bool ct, float time,
                                float phase, float stride, float fall);

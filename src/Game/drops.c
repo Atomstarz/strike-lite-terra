@@ -60,12 +60,22 @@ bool strike_drop_weapon(strike_match_runtime *r,bool death)
     return true;
 }
 
+const strike_weapon_def *strike_bot_weapon(const strike_match_runtime *r,const strike_enemy *bot)
+{
+    bool attack=bot->team==STRIKE_TEAM_ATTACK;
+    if(bot->rifle)return strike_weapon_find(&r->weapons,attack?"ak47":"m4");
+    if(!r->duel && r->level.map_id!=STRIKE_MAP_RANGE && r->level.map_id!=STRIKE_MAP_BOXES){
+        const strike_weapon_def *d=strike_weapon_find(&r->weapons,attack?"glock":"usp");
+        if(d)return d;
+    }
+    return strike_weapon_find(&r->weapons,"pistol");
+}
+
 void strike_drop_bot(strike_match_runtime *r,size_t index)
 {
     if(r->duel || r->level.map_id==STRIKE_MAP_RANGE || index>=r->enemy_count)return;
     const strike_enemy *bot=&r->enemies[index];
-    const char *name=bot->rifle?(bot->team==STRIKE_TEAM_ATTACK?"ak47":"m4"):"pistol";
-    const strike_weapon_def *def=strike_weapon_find(&r->weapons,name);
+    const strike_weapon_def *def=strike_bot_weapon(r,bot);
     int at=free_index(r);
     if(!def || at<0 || def->mag_size<=0)return;
     /* У ИИ нет отдельного магазина. Вычитаем реальные выстрелы из

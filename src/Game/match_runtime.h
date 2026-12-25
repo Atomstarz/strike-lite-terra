@@ -98,6 +98,7 @@ void strike_boost_contact(strike_match_runtime *r,mv_vec3 old,float radius,float
 bool strike_match_runtime_sell(strike_match_runtime *runtime,int item);
 int strike_refund_price(const strike_match_runtime *runtime,int item);
 bool strike_drop_weapon(strike_match_runtime *runtime,bool death);
+const strike_weapon_def *strike_bot_weapon(const strike_match_runtime *runtime,const strike_enemy *bot);
 void strike_drop_bot(strike_match_runtime *runtime,size_t index);
 int strike_near_drop(const strike_match_runtime *runtime);
 bool strike_pickup_weapon(strike_match_runtime *runtime);

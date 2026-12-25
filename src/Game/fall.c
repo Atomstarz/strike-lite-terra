@@ -1,16 +1,33 @@
 #include "Game/fall.h"
+#include "Engine/match_session.h"
 #include <math.h>
 
 #define H (1.f/60.f)
 #define REACTION 8
 #define REST 120
-static const mv_vec3 pose[SL_JOINTS]={
-    {0,.92f,0},{0,1.38f,0},{0,1.635f,0},
-    {-.218f,1.38f,0},{.218f,1.38f,0},{-.31f,1.066f,-.17f},{.31f,1.066f,-.17f},
-    {-.106f,1.27f,-.266f},{.02f,1.27f,-.575f},
-    {-.112f,.92f,0},{.112f,.92f,0},{-.145f,.48f,-.07f},{.145f,.48f,-.07f},
-    {-.156f,.12f,0},{.156f,.12f,0}
-};
+/* Скелет в локальной системе персонажа. Высоты головы и груди
+   следуют семи игровым зонам, сгиб ног компенсирует приседание. */
+void sl_pose_joints(mv_vec3 p[SL_JOINTS],bool ct,bool rifle,float walk,float breath,float duck)
+{
+    float h=1-.5f*duck/1.85f;
+    float lift=.008f*breath+.012f*fabsf(walk);
+    p[SL_HIP]=mv_vec3_make(0,.889f-.435f*duck,.125f*duck);
+    p[SL_CHEST]=mv_vec3_make(0,1.35f*h+lift,-.044f*duck);
+    p[SL_HEAD]=mv_vec3_make(.009f,1.637f*h+lift,-.037f-.023f*duck);
+    for(int j=0;j<2;j++){
+        float side=j?1:-1,z=walk*side;
+        p[SL_LHIP+j]=mv_vec3_make(.108f*side,p[SL_HIP].y,p[SL_HIP].z);
+        p[SL_LKNEE+j]=mv_vec3_make(side*(.128f+.049f*duck),
+            .475f-.126f*duck+.072f*fmaxf(0,z),-.064f+.118f*z-.213f*duck);
+        p[SL_LFOOT+j]=mv_vec3_make(.134f*side,.106f+.085f*fmaxf(0,z),
+            .219f*z+.118f*duck+.05f*side);
+        p[SL_LSH+j]=mv_vec3_make(.206f*side,p[SL_CHEST].y+.012f,-.015f);
+        p[SL_LEL+j]=mv_vec3_make(side*(ct?.277f:.294f),
+            p[SL_CHEST].y-(ct?.237f:.281f)+.024f*z,j?-.129f:-.237f);
+    }
+    p[SL_RHAND]=mv_vec3_make(.085f,p[SL_CHEST].y-.055f,rifle?-.294f:-.43f);
+    p[SL_LHAND]=mv_vec3_make(rifle?-.019f:-.006f,p[SL_CHEST].y-.04f,rifle?-.539f:-.445f);
+}
 static const float radius[SL_JOINTS]={
     .18f,.20f,.18f,.11f,.11f,.09f,.09f,.08f,.08f,.135f,.135f,.11f,.11f,.105f,.105f
 };
@@ -26,6 +43,8 @@ static const unsigned char links[][2]={
 static void begin_fall(sl_fall *f,const strike_enemy *e)
 {
     *f=(sl_fall){.active=true};
+    mv_vec3 pose[SL_JOINTS];
+    sl_pose_joints(pose,e->team==STRIKE_TEAM_DEFEND,e->rifle,0,0,e->crouching);
     float s=sinf(e->yaw),c=cosf(e->yaw);
     mv_vec3 dir=mv_vec3_sub(e->pos,e->last_known);
     dir.y=0;
@@ -67,7 +86,7 @@ static void step(sl_fall *f,const strike_level *level)
         f->prev[j]=p;
         if(f->tick<=REACTION){
             /* Ключевая поза удара. Колени сгибаются, руки отпускают оружие. */
-            float shift=pose[j].y*.125f;
+            float shift=(f->start[j].y-f->start[SL_LFOOT].y+.106f)*.125f;
             if(j==SL_LKNEE || j==SL_RKNEE)shift=-.08f;
             p=mv_vec3_add(f->start[j],mv_vec3_scale(f->push,shift*t*t));
             if(j<SL_LFOOT)p.y-=t*t*(j==SL_LHAND || j==SL_RHAND ? .24f : .07f);
@@ -84,7 +103,7 @@ static void step(sl_fall *f,const strike_level *level)
             mv_vec3 v=mv_vec3_sub(f->p[b],f->p[a]);
             float len=mv_vec3_length(v);
             if(len<.00001f)continue;
-            float rest=mv_vec3_length(mv_vec3_sub(pose[b],pose[a]));
+            float rest=mv_vec3_length(mv_vec3_sub(f->start[b],f->start[a]));
             mv_vec3 adjust=mv_vec3_scale(v,.5f*(1-rest/len));
             f->p[a]=mv_vec3_add(f->p[a],adjust);
             f->p[b]=mv_vec3_sub(f->p[b],adjust);

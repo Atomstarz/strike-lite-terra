@@ -427,6 +427,15 @@ void strike_weapon_init(strike_weapon *weapon, const strike_weapon_def *definiti
         weapon->equip_duration = 0.62f;
         weapon->inspect_duration = 2.20f;
     }
+    const char *id=weapon->def.id;
+    if(!strcmp(id,"awp"))weapon->equip_duration=.88f;
+    if(!strcmp(id,"ssg"))weapon->equip_duration=.73f;
+    if(!strcmp(id,"m4"))weapon->equip_duration=.61f;
+    if(!strcmp(id,"m4s"))weapon->equip_duration=.66f;
+    if(!strcmp(id,"glock"))weapon->equip_duration=.41f;
+    if(!strcmp(id,"usp"))weapon->equip_duration=.48f;
+    if(!strcmp(id,"butterfly"))weapon->equip_duration=.68f;
+    if(!strcmp(id,"bayonet"))weapon->equip_duration=.53f;
     strike_weapon_seed(weapon, rng_seed);
 }
 
@@ -566,8 +575,7 @@ void strike_weapon_equip(strike_weapon *weapon)
     if (weapon == NULL) return;
     weapon->cadence_credit=0;
     /* Смена оружия не сокращает цикл затвора. */
-    if (weapon->def.zoom_fov<=0 || weapon->cooldown<0.35f)
-        weapon->cooldown = weapon->def.melee ? 0.25f : 0.35f;
+    weapon->cooldown=fmaxf(weapon->cooldown,weapon->equip_duration);
     weapon->since_equip = 0.0f;
     weapon->inspect_timer = -1.0f;
     weapon->trick_spin_timer = -1.0f;

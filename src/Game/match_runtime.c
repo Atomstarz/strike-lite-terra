@@ -125,6 +125,16 @@ static void runtime_start_world_round(strike_match_runtime *runtime)
         for(size_t n=0;n<runtime->player.weapon_count;n++)
             if(runtime->player.weapons[n].def.melee)runtime->player.owned[n]=(int)n==id;
     }
+    /* Сохранённое со старого раунда оружие имеет приоритет над стартовым. */
+    if(!boxes && runtime->level.map_id!=STRIKE_MAP_RANGE && !runtime->duel){
+        strike_player *p=&runtime->player;
+        const char *id=runtime->match.player_team==STRIKE_TEAM_ATTACK?"glock":"usp";
+        bool basic=false;
+        for(size_t n=0;n<p->weapon_count;n++)
+            if(p->owned[n] && !strcmp(p->weapons[n].def.id,"pistol"))basic=true;
+        for(size_t n=0;basic && n<p->weapon_count;n++)
+            if(!strcmp(p->weapons[n].def.id,id))strike_player_give_weapon(p,(int)n);
+    }
     strike_player_reset(&runtime->player, player_spawn);
     runtime->player.hp = 100.0f;
     runtime->player.yaw = runtime->match.player_team == STRIKE_TEAM_ATTACK ?
@@ -327,8 +337,8 @@ static void runtime_update_bots(strike_match_runtime *runtime, float dt,
         }
         result = strike_enemy_update(enemy, dt, &world, targets, target_count);
         if (!result.fired) continue;
-        const char *id=enemy->rifle?(enemy->team==STRIKE_TEAM_ATTACK?"ak47":"m4"):"pistol";
-        const strike_weapon_def *gun=strike_weapon_find(&runtime->weapons,id);
+        const strike_weapon_def *gun=strike_bot_weapon(runtime,enemy);
+        const char *id=gun?gun->id:"pistol";
         if(gun)resolve_bot_shot(runtime,enemy,gun,&result);
         ++runtime->bot_shots[i];
         emit_runtime_event(runtime, STRIKE_RUNTIME_BOT_SHOT, enemy->id,

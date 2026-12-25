@@ -69,7 +69,7 @@ void sl_ui_init(sl_ui *ui,strike_game_loop *game)
     SetTextureFilter(ui->font.texture,TEXTURE_FILTER_BILINEAR);
     sl_inventory_load(&ui->bag,&game->runtime.weapons,sl_profile_path(SL_INVENTORY));
     game->runtime.preferred_knife=ui->bag.knife+1;
-    if(game->settings.map<0 || game->settings.map>=STRIKE_MAP_RANGE)game->settings.map=0;
+    if(game->settings.map<0 || (game->settings.map>=STRIKE_MAP_RANGE && game->settings.map!=STRIKE_MAP_TERRA))game->settings.map=0;
 }
 static void notice(sl_ui *ui,const char *s)
 {
@@ -306,8 +306,8 @@ static void inventory(canvas *c,strike_game_loop *g)
     sl_ui *u=c->ui;
     strike_weapon_catalog *weapons=&g->runtime.weapons;
 
-    const char *finishes[]={"Командный","Полевой","Графит","Полярный","Магма","Золото","Хром"};
-    const char *rarity[]={"Стандарт","Стандарт","Стандарт","Редкий","Редкий","Элитный","Элитный"};
+    const char *finishes[]={"Командный","Полевой","Графит","Полярный","Магма","Золото","Хром","Заводская"};
+    const char *rarity[]={"Стандарт","Стандарт","Стандарт","Редкий","Редкий","Элитный","Элитный","Стандарт"};
     const char *gloves[]={"Командные","Песок","Графит","Хвоя"};
     DrawRectangle(47,113,397,570,ink);
     label(c,75,139,17,muted,"СНАРЯЖЕНИЕ");
@@ -317,7 +317,7 @@ static void inventory(canvas *c,strike_game_loop *g)
     const strike_weapon_def *def=&weapons->items[u->selected];
     label(c,135,191,21,light,def->name);
     if(button(c,72,247,340,46,TextFormat("Отделка    %s",finishes[style->finish]),false))
-        style->finish=(style->finish+1)%7;
+        style->finish=(style->finish+1)%8;
     label(c,75,306,17,accent,rarity[style->finish]);
     style->wear=(int)slider(c,493,587,"Износ",(float)style->wear,0,4,1);
     if(!def->melee && button(c,72,345,340,46,TextFormat("Наклейка    %d / 3",style->emblem),false))
@@ -457,8 +457,8 @@ void sl_ui_draw(sl_ui *u,strike_game_loop *g,Shader hand,int width,int height,
             DrawRectangle(47,142,485,536,ink);
             label(&c,82,176,17,accent,"ОДИНОЧНАЯ ИГРА");
             label(&c,79,210,41,light,"Матч с ботами");
-            if(button(&c,82,288,54,55,"<",false))*map=(*map+STRIKE_MAP_RANGE-1)%STRIKE_MAP_RANGE;
-            if(button(&c,439,288,54,55,">",false))*map=(*map+1)%STRIKE_MAP_RANGE;
+            if(button(&c,82,288,54,55,"<",false))*map=*map==0?STRIKE_MAP_TERRA:*map==STRIKE_MAP_TERRA?STRIKE_MAP_RELAY:*map-1;
+            if(button(&c,439,288,54,55,">",false))*map=*map==STRIKE_MAP_RELAY?STRIKE_MAP_TERRA:*map==STRIKE_MAP_TERRA?0:*map+1;
             label(&c,163,299,28,light,strike_level_map_name(*map));
             if(button(&c,82,364,198,54,"Атака",!g->settings.side))g->settings.side=0;
             if(button(&c,295,364,198,54,"КТ",g->settings.side==1))g->settings.side=1;

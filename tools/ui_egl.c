@@ -66,7 +66,7 @@ int main(int argc,char **argv){
     rlSetMatrixModelview(MatrixLookAt(eye,target,(Vector3){0,1,0}));
     strike_draw_level(&game.runtime.level,scene);
     BeginShaderMode(scene);
-    sl_operator((Vector3){.71f,.03f,23.65f},3.6f,game.settings.side==1,.4f,0,true,SKYBLUE);
+    sl_operator((Vector3){.71f,.03f,23.65f},3.6f,game.settings.side==1,.4f,0,0,true,true,SKYBLUE);
     EndShaderMode();
     rlDrawRenderBatchActive();
     rlDisableDepthTest();

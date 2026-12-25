@@ -72,6 +72,8 @@ static const char hand[]=HEADER
 "if(a>.68)c=mix(vec3(.045,.07,.11),c,.18);"
 "if(abs(f)<.08)c+=.09;if(k==3||k==4)c=mix(c,accent,.45*smoothstep(-.2,.8,f));"
 "}"
+ "if(k==12){c+=vec3(.11,.34,.39)*smoothstep(.23,.66,v.x+v.y)+vec3(.025,.08,.105)*sin(v.y*14.);}"
+ "if(k==13){c*=.95+.07*hash(floor(uv*31));shine*=.52;}"
 "float noise=hash(floor(gl_FragCoord.xy))-.5;"
 "c=c*(.69+.57*max(dot(n,l),0.))+vec3(.70,.86,1)*(.17*edge+.41*shine)+noise*.018;"
 "frag=vec4(c,1);}";

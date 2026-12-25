@@ -4,6 +4,7 @@
 #include "Game/level.h"
 #include "Game/pose.h"
 #include "Game/armory.h"
+void sl_hand_quality(bool low);
 void sl_style_view(sl_style style,int gloves,bool preview);
 void sl_box_weapon(Shader shader,const strike_weapon *w,strike_pose p,float aspect);
 Shader strike_box_shader(bool weapon);

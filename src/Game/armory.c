@@ -18,7 +18,7 @@ static const variant additions[]={
     {"awp","AWP","mosin",4750,0,5,115,1.45f,3.7f,200,.015f},
     {"ssg","SSG 08","mosin",1700,0,10,88,1.22f,3.5f,230,.04f},
     {"butterfly","Butterfly","knife",0,0,1,40,.55f,0,250,0},
-    {"bayonet","Bayonet","knife",0,0,1,40,.55f,0,250,0},
+    {"bayonet","M9 Bayonet","knife",0,0,1,40,.55f,0,250,0},
     {"hunter","Huntsman","knife",0,0,1,40,.55f,0,250,0}
 };
 void sl_expand(strike_weapon_catalog *c)
@@ -51,6 +51,8 @@ void sl_expand(strike_weapon_catalog *c)
 void sl_inventory_load(sl_inventory *bag,const strike_weapon_catalog *c,const char *path)
 {
     *bag=(sl_inventory){.knife=-1};
+    /* Записанные номера 0..6 по-прежнему обозначают прежние рисунки. */
+    for(size_t i=0;i<c->count;i++)bag->item[i].finish=7;
     for(size_t i=0;i<c->count;i++)if(c->items[i].melee){bag->knife=(int)i;break;}
     FILE *f=fopen(path,"r");
     if(!f)return;
@@ -59,7 +61,7 @@ void sl_inventory_load(sl_inventory *bag,const strike_weapon_catalog *c,const ch
         if(sscanf(line,"%31s %d %d %d",id,&a,&b,&d)!=4)continue;
         if(!strcmp(id,"gloves") && a>=0 && a<4)bag->gloves=a;
         for(size_t i=0;i<c->count;i++)if(!strcmp(id,c->items[i].id)){
-            if(a>=0 && a<7 && b>=0 && b<=4 && d>=0 && d<4)
+            if(a>=0 && a<8 && b>=0 && b<=4 && d>=0 && d<4)
                 bag->item[i]=(sl_style){a,b,d};
             if(c->items[i].melee && strstr(line," equipped"))bag->knife=(int)i;
         }

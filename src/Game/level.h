@@ -14,7 +14,7 @@ extern "C" {
 
 #define STRIKE_LEVEL_HALF_SIZE 32.0f
 #define STRIKE_LEVEL_STEP_HEIGHT 0.45f
-#define STRIKE_LEVEL_MAP_COUNT 10
+#define STRIKE_LEVEL_MAP_COUNT 11
 
 typedef enum strike_material {
     STRIKE_MAT_FLOOR = 0,
@@ -66,7 +66,7 @@ typedef enum strike_map_id {
     STRIKE_MAP_DEPOT = 1,
     STRIKE_MAP_SILO = 2,
     STRIKE_MAP_OBELISK = 3,
-    STRIKE_MAP_FOUNDRY = 4, STRIKE_MAP_FREIGHT, STRIKE_MAP_BASTION, STRIKE_MAP_RELAY, STRIKE_MAP_RANGE, STRIKE_MAP_BOXES
+    STRIKE_MAP_FOUNDRY = 4, STRIKE_MAP_FREIGHT, STRIKE_MAP_BASTION, STRIKE_MAP_RELAY, STRIKE_MAP_RANGE, STRIKE_MAP_BOXES, STRIKE_MAP_TERRA
 } strike_map_id;
 
 /* Лестница на грани, обращённой к +Z. Нулевая высота отключает её. */

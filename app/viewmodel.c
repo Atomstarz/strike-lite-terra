@@ -6,7 +6,8 @@
 #define V(x,y,z) (Vector3){x,y,z}
 static sl_style finish;
 static int gloves;
-static bool showroom;
+static bool showroom,low_detail;
+void sl_hand_quality(bool low){low_detail=low;}
 void sl_style_view(sl_style style,int glove_id,bool preview)
 {
     finish=style;
@@ -20,7 +21,7 @@ static void block(float x,float y,float z,float w,float h,float len,Color c)
 }
 static void rod(Vector3 a,Vector3 b,float ra,float rb,Color c)
 {
-    DrawCylinderEx(a,b,ra,rb,16,c);
+    DrawCylinderEx(a,b,ra,rb,low_detail?9:16,c);
 }
 static void tube(float y,float z,float end,float radius,Color c)
 {
@@ -31,7 +32,7 @@ static void oval(Vector3 pos,float x,float y,float z,Color c)
     rlPushMatrix();
     rlTranslatef(pos.x,pos.y,pos.z);
     rlScalef(x,y,z);
-    DrawSphereEx(V(0,0,0),1,7,12,c);
+    DrawSphereEx(V(0,0,0),1,low_detail?4:7,low_detail?7:12,c);
     rlPopMatrix();
 }
 
@@ -56,79 +57,162 @@ static void shell(float y,float z,float end,float w,float h,Color c)
     rlEnd();
 }
 
-static void glove(Vector3 pos,bool left,bool ct,Color trim)
+/* Сегменты пальца задаются в сантиметрах. Подушечки и швы повторяют
+   поворот фаланг, а предплечье тянется от фиксированного локтя камеры. */
+static void finger(Vector3 a,Vector3 b,Vector3 c,Vector3 d,float r,Color shell_color,Color pad)
 {
-    Color cloth=ct?(Color){45,61,75,255}:(Color){114,76,53,255};
-    if(gloves==1)cloth=(Color){155,131,84,255};
-    if(gloves==2)cloth=(Color){45,46,53,255};
-    if(gloves==3)cloth=(Color){63,88,69,255};
-    Color leather=ct?(Color){33,39,47,255}:(Color){55,41,38,255};
-    float s=left?-1:1;
-    Vector3 wrist=V(pos.x+3*s,pos.y-3,pos.z+3);
-    /* Elbows stay below the camera while the weapon rotates in the hands. */
-    Vector3 elbow=Vector3Transform(V(left?-16:34,-39,-9),
-                                   MatrixInvert(rlGetMatrixTransform()));
-    Vector3 cuff=Vector3Lerp(wrist,elbow,.14f);
-    Vector3 seam=Vector3Lerp(cuff,elbow,.51f);
-    rod(elbow,seam,7,5.84f,cloth);
-    rod(seam,cuff,5.84f,4.7f,ct?cloth:(Color){174,119,84,255});
-    rod(seam,Vector3Lerp(seam,cuff,.14f),6,5.98f,leather);
-    if(left && ct){
-        Vector3 watch=Vector3Lerp(cuff,wrist,.3f);
-        Vector3 dial=V(watch.x-3.1f,watch.y+4,watch.z);
-        rod(watch,dial,2.38f,2.53f,steel);
-        rod(dial,V(dial.x-.36f,dial.y+.48f,dial.z),2.16f,2.14f,black);
-        block(dial.x-.5f,dial.y+.69f,dial.z,.6f,.37f,2.4f,trim);
-    }else if(left){
-        for(int i=1;i<=3;i++){
-            float u=(float)i*.115f;
-            rod(Vector3Lerp(cuff,seam,u),Vector3Lerp(cuff,seam,u+.06f),5.25f,5.28f,i==1?trim:leather);
-        }
-        Vector3 a=Vector3Lerp(cuff,seam,.6f);
-        rod(a,Vector3Lerp(cuff,seam,.76f),5.5f,5.61f,(Color){63,65,58,255});
-    }
-    rod(cuff,wrist,5.3f,4.2f,leather);
-    rod(cuff,Vector3Lerp(cuff,wrist,.18f),5.4f,5.35f,trim);
-    oval(wrist,4.3f,4,4.4f,leather);
-    oval(pos,3.8f,3.95f,4.35f,leather);
-    oval(V(pos.x-2.7f,pos.y-.3f,pos.z),1.35f,2.55f,3.45f,cloth);
-    for(int i=0;i<4;i++){
-        float f=(float)i;
-        Vector3 knuckle=left?V(pos.x-2.25f,pos.y+1,pos.z+2.7f-1.82f*f):
-                             V(pos.x-1,pos.y+2.6f-1.8f*f,pos.z-2.9f);
-        oval(knuckle,left?1.32f:2.9f,left?2.45f:1,left?1:1.55f,cloth);
-        if(left){
-            Vector3 joint=V(knuckle.x+.9f,knuckle.y+2.35f,knuckle.z);
-            rod(knuckle,joint,1.03f,.89f,cloth);
-            rod(joint,V(joint.x+1.85f,joint.y+.18f,joint.z),.9f,.71f,leather);
-            oval(V(knuckle.x-.94f,knuckle.y+.42f,knuckle.z),.74f,1.25f,.76f,leather);
-        }else{
-            Vector3 end=V(knuckle.x-1.6f,knuckle.y,knuckle.z);
-            rod(end,V(end.x+.72f,end.y,end.z-1.72f),.92f,.77f,leather);
-        }
-    }
-    oval(V(pos.x-2.25f,pos.y+2.6f,pos.z+1.5f),1.6f,1.7f,3.8f,cloth);
+    rod(a,b,r,.91f*r,shell_color);
+    oval(b,r,.94f*r,.96f*r,shell_color);
+    rod(b,c,.9f*r,.8f*r,pad);
+    oval(c,.84f*r,.82f*r,.81f*r,shell_color);
+    rod(c,d,.8f*r,.7f*r,shell_color);
+    oval(d,.72f*r,.76f*r,.74f*r,pad);
 }
-static void blade(const char *id,float spin,Color skin,Color trim)
+static void glove(Vector3 pos,bool left,bool ct,Color trim,float trigger,bool knife)
+{
+    Color cloth=ct?(Color){59,74,89,255}:(Color){125,85,56,255};
+    if(gloves==1)cloth=(Color){155,131,84,255};
+    if(gloves==2)cloth=(Color){52,53,60,255};
+    if(gloves==3)cloth=(Color){63,88,69,255};
+    Color leather=ct?(Color){32,38,47,255}:(Color){58,42,37,255};
+    Color pad=ct?(Color){88,99,106,255}:(Color){150,107,74,255};
+    Color skin={180,122,85,255};
+    Vector3 wrist=Vector3Add(pos,left?V(-3,-1.7f,4.7f):V(2,-2.4f,5.7f));
+    Vector3 elbow=Vector3Transform(V(left?-21:34,-34,-8),MatrixInvert(rlGetMatrixTransform()));
+    Vector3 cuff=Vector3Lerp(wrist,elbow,.18f);
+    Vector3 seam=Vector3Lerp(cuff,elbow,.52f);
+    rod(elbow,seam,7,5.84f,cloth);
+    rod(seam,cuff,5.84f,4.16f,ct?cloth:skin);
+    if(ct){
+        for(int i=0;i<4;i++){
+            float t=(float)i*.18f,r=6.16f-1.6f*t;
+            rod(Vector3Lerp(seam,cuff,t),Vector3Lerp(seam,cuff,t+.13f),r,r-.48f,cloth);
+        }
+    }else{
+        rod(seam,Vector3Lerp(seam,cuff,.14f),6,5.98f,leather);
+        for(int i=1;i<=3;i++){
+            float u=(float)i*.091f;
+            rod(Vector3Lerp(cuff,seam,u),Vector3Lerp(cuff,seam,u+.048f),4.6f+u,4.7f+u,i==1?trim:leather);
+        }
+    }
+    rod(cuff,wrist,4.62f,3.54f,leather);
+    rod(cuff,Vector3Lerp(cuff,wrist,.18f),4.74f,4.65f,pad);
+    if(left && ct){
+        Vector3 dial=Vector3Add(cuff,V(-2.2f,3.78f,1.66f)),axis=V(-.38f,.79f,.49f);
+        Vector3 top=Vector3Add(dial,Vector3Scale(axis,.68f));
+        rod(cuff,dial,2.52f,2.62f,black);
+        rod(dial,top,2.64f,2.57f,steel);
+        rod(top,Vector3Add(top,Vector3Scale(axis,.09f)),2.28f,2.26f,black);
+        Vector3 u=Vector3Normalize(Vector3CrossProduct(axis,V(0,0,1)));
+        Vector3 v=Vector3CrossProduct(axis,u);
+        top=Vector3Add(top,Vector3Scale(axis,.14f));
+        for(int i=0;i<12;i++){
+            float t=(float)i*PI/6;
+            Vector3 d=Vector3Add(Vector3Scale(u,sinf(t)),Vector3Scale(v,cosf(t)));
+            rod(Vector3Add(top,Vector3Scale(d,1.73f)),Vector3Add(top,Vector3Scale(d,2.03f)),.082f,.08f,silver);
+        }
+        rod(top,Vector3Add(top,Vector3Scale(u,1.45f)),.11f,.07f,silver);
+        rod(top,Vector3Add(top,Vector3Scale(v,-1.15f)),.14f,.09f,trim);
+    }
+    oval(wrist,3.66f,3.4f,3.98f,leather);
+    rod(wrist,pos,3.36f,3.59f,leather);
+    rlPushMatrix();
+    rlTranslatef(pos.x,pos.y,pos.z);
+    if(knife)rlRotatef(29,1,0,0);
+    if(left){
+        oval(V(.2f,.4f,0),3.22f,2.19f,4.75f,leather);
+        oval(V(-1.3f,.33f,.1f),2.27f,2.25f,4.17f,cloth);
+        for(int i=0;i<4;i++){
+            float j=(float)i,z=2.7f-1.86f*j;
+            float y=3.65f-.22f*fabsf(j-2);
+            Vector3 a=V(2.07f,-.05f,z),b=V(4.01f,1.29f,z),c=V(4.1f,y,z),d=V(2.96f,y+1.29f,z-.13f);
+            finger(a,b,c,d,i?.92f:.82f,cloth,leather);
+            oval(V(.49f,-1.21f,z),1.89f,.91f,.86f,cloth);
+        }
+        /* Большой палец проходит вдоль левой стенки цевья. */
+        finger(V(-1.35f,.83f,2.84f),V(-2.12f,3.23f,1.98f),V(-2.02f,4.93f,-.54f),
+               V(-1.76f,5.28f,-3.14f),1.27f,cloth,leather);
+        oval(V(-3.06f,3.16f,1.75f),.36f,.81f,1.1f,pad);
+        for(int j=0;j<3;j++)
+            rod(V(-3.4f,.58f,1.95f-(float)j),V(-3.1f,-.84f,1.35f-(float)j),.12f,.1f,pad);
+    }else{
+        oval(V(1,0,.68f),2.48f,4.08f,4.04f,cloth);
+        oval(V(1.47f,.09f,-1.46f),2.21f,3.49f,2.34f,leather);
+        for(int i=0;i<4;i++){
+            float y=2.68f-1.83f*(float)i;
+            float t=i || knife?1:trigger;
+            Vector3 a=V(1.57f,y,-1.84f);
+            Vector3 b=V(1.46f-.32f*t,y,-4.26f+.85f*t);
+            Vector3 c=V(1.44f-2.28f*t,y+.52f*(1-t),-6.53f+2.55f*t);
+            Vector3 d=V(1.28f-3.74f*t,y+.94f*(1-t),-8.42f+5.25f*t);
+            finger(a,b,c,d,i==3?.83f:.94f,cloth,leather);
+            oval(V(3.08f,y,-1.02f),.73f,.9f,1.41f,pad);
+        }
+        finger(V(.07f,.84f,2.53f),V(-2.7f,2.29f,2.55f),V(-3.47f,3.25f,.53f),
+               V(-3.61f,3.42f,-1.48f),1.26f,cloth,leather);
+    }
+    rlPopMatrix();
+}
+/* Свободная рука не наследует вращение ножа вокруг шарнира. */
+static void free_hand(strike_pose p,bool ct,Color trim)
+{
+    Color cloth=ct?(Color){59,74,89,255}:(Color){125,85,56,255};
+    if(gloves==1)cloth=(Color){155,131,84,255};
+    if(gloves==2)cloth=(Color){52,53,60,255};
+    if(gloves==3)cloth=(Color){63,88,69,255};
+    Color pad=ct?(Color){29,35,43,255}:(Color){55,41,38,255};
+    Vector3 wrist=V(-16+p.x*.12f,-14.5f+p.y*.19f,-30-p.y*.16f);
+    Vector3 cuff=Vector3Add(wrist,V(-3,-4.3f,4.7f));
+    rod(V(-29,-32,-11),cuff,6.12f,4.48f,ct?cloth:(Color){179,121,86,255});
+    rod(cuff,wrist,4.76f,3.54f,pad);
+    rod(cuff,Vector3Lerp(cuff,wrist,.18f),4.87f,4.63f,trim);
+    rlPushMatrix();
+    rlTranslatef(wrist.x,wrist.y,wrist.z);
+    rlRotatef(-24,0,1,0);rlRotatef(19,1,0,0);rlRotatef(37,0,0,1);
+    oval(V(0,0,-2.61f),3.83f,2.54f,5.69f,cloth);
+    oval(V(-.2f,1.66f,-3.04f),3.18f,1.21f,3.94f,pad);
+    for(int i=0;i<4;i++){
+        float f=(float)i,x=1.79f*(f-1.5f),length=1-.09f*fabsf(f-2);
+        finger(V(x,1,-5.66f),V(x*1.12f,.83f,-9*length),
+               V(1.24f*x,-.29f,-11.5f*length),V(x*1.24f,-1.7f,-12.68f*length),
+               i?.923f:.78f,cloth,pad);
+    }
+    finger(V(2.33f,-.79f,-1.74f),V(4.09f,-1.13f,-3.08f),
+           V(5.85f,-1.44f,-4.66f),V(6.65f,-2.22f,-6.2f),1.25f,cloth,pad);
+    rlPopMatrix();
+}
+static void blade(const char *id,float spin,float hinge,Color skin,Color trim)
 {
     rlPushMatrix();
     rlRotatef(spin,1,0,0);
     rlRotatef(46,1,0,0);
     rlRotatef(35,0,1,0);
-    tube(0,6,-6,1.75f,black);
-    for(int i=0;i<6;i++)tube(0,5-2*(float)i,4-2*(float)i,1.84f,trim);
+    if(strcmp(id,"butterfly")){
+        tube(0,6,-6,1.75f,black);
+        for(int i=0;i<9;i++)tube(0,5-1.2f*(float)i,4.45f-1.2f*(float)i,1.84f,i==0?trim:steel);
+    }
     if(strcmp(id,"knife")!=0){
         bool butterfly=!strcmp(id,"butterfly"),wide=!strcmp(id,"hunter");
         if(butterfly){
             for(int j=-1;j<=1;j+=2){
                 rlPushMatrix();
                 rlTranslatef(0,(float)j,-6);
-                rlRotatef((float)j*(12+145*fabsf(sinf(spin*DEG2RAD*.5f))),1,0,0);
+                float angle=j>0?hinge:.21f*hinge;
+                rlRotatef((float)j*(3+angle+36*fabsf(sinf(spin*DEG2RAD*.5f))),1,0,0);
+                rod(V(-1.3f,0,0),V(1.3f,0,0),.88f,.88f,steel);
                 block(0,0,6,2,1.48f,13,skin);
                 for(int n=0;n<5;n++)block(0,0,2+2*(float)n,2.1f,.68f,.78f,black);
                 rlPopMatrix();
             }
-        }else block(0,0,-6,2.7f,7,1,steel);
+        }else{
+            block(0,0,-6,2.7f,7,1,steel);
+            if(!wide){
+                rod(V(0,3.75f,-5.47f),V(0,3.75f,-6.57f),1.51f,1.51f,black);
+                for(int i=0;i<12;i++)block(0,1.91f,-7.2f-(float)i*.71f,1.21f,.31f,.42f,steel);
+                for(int i=-1;i<=1;i+=2)
+                    block(.55f*(float)i,.21f,-10.65f,.14f,.66f,6.6f,black);
+            }
+        }
         float len=wide?16:butterfly?13:22,h=wide?3:1.88f;
         Vector3 a=V(0,h,-6),b=V(0,-h,-6),tip=V(0,h*.45f,-6-len);
         for(int j=-1;j<=1;j+=2){
@@ -224,9 +308,19 @@ static void gun(const strike_weapon *w,strike_pose p,bool ct,Color skin,Color tr
     }
     if(!strcmp(id,"galil"))shell(1,-23,-39,2.9f,2.6f,steel);
     if(!strcmp(id,"famas"))shell(-2,17,5,3.06f,4.05f,black);
-    if(!strcmp(id,"awp"))shell(-2,-24,-48,2.8f,2.9f,skin);
+    if(!strcmp(id,"awp")){
+        shell(-2,-24,-48,2.8f,2.9f,skin);
+        shell(-2,17,-32,2.91f,2.57f,skin);
+        for(int j=0;j<4;j++){
+            float z=-26-(float)j*4.3f;
+            block(-2.84f,-1.52f,z,.3f,.82f,2.27f,black);
+        }
+    }
     if(!strcmp(id,"p250"))block(0,-2,-12,4,2,7,steel);
-    if(!strcmp(id,"glock"))block(0,2,-6,4.08f,1,16,black);
+    if(!strcmp(id,"glock")){
+        block(0,1.65f,-6+3*p.bolt,4.08f,1.6f,16,skin);
+        block(0,-1.7f,-12,4.25f,1.15f,6.1f,black);
+    }
     if(heavy)shell(1.7f,-3,-22,2.1f,2.1f,skin);
     if(finish.emblem){
         Color mark=finish.emblem==1?GOLD:finish.emblem==2?SKYBLUE:RED;
@@ -248,7 +342,14 @@ static void gun(const strike_weapon *w,strike_pose p,bool ct,Color skin,Color tr
         float slide=3*p.bolt;
         shell(-1,4,-15,2,1.6f,black);
         shell(1.45f,4+slide,-17+slide,1.95f,1.65f,skin);
-        for(int i=0;i<6;i++)block(0,1.45f,3+slide-.65f*(float)i,4,.95f,.3f,black);
+        for(int i=0;i<7;i++)block(0,1.45f,3+slide-.55f*(float)i,4.18f,1.79f,.26f,black);
+        block(0,3.1f,-5+slide,2.55f,.13f,4.3f,steel);
+        block(-2.02f,-.51f,-3.19f,.32f,.53f,2.55f,steel);
+        block(0,1.14f,4.04f+slide,2.53f,1.84f,.19f,black);
+        if(!strcmp(id,"usp")){
+            block(0,.29f,4.5f+slide,1.17f,1.86f,1.57f,steel);
+            for(int j=0;j<4;j++)tube(.6f,barrel-(float)j*1.1f,barrel-.49f-(float)j*1.1f,2.04f,steel);
+        }
         block(0,3.3f,-15+slide,.6f,.68f,.6f,trim);
         for(int j=-1;j<=1;j+=2)block(1.1f*(float)j,3.37f,3+slide,.8f,.8f,1,black);
     }else{
@@ -271,12 +372,36 @@ static void gun(const strike_weapon *w,strike_pose p,bool ct,Color skin,Color tr
         block(-2.66f,1,-9, .18f,1.45f,12,black);
         block(-2.88f,1,-12+p.bolt*7,.7f,1.1f,5,silver);
         block(-3.55f,1,-10+p.bolt*7,1.6f,.98f,1,black);
+        if(!ak && !scope){
+            bool quiet=!strcmp(id,"m4s");
+            tube(.43f,-20,-22,3.16f,black);
+            tube(.43f,-40,-42,2.99f,black);
+            for(int j=0;j<9;j++){
+                float z=-23-1.89f*(float)j;
+                block(-2.57f,.44f,z,.32f,quiet?1.27f:1.75f,.91f,quiet?steel:black);
+                block(-2.66f,-1.44f,z,.21f,.44f,.98f,black);
+            }
+            block(-2.15f,-2.31f,-13,1.7f,2.21f,7.99f,skin);
+            block(-2.94f,-.93f,-4.75f,.55f,.51f,2.39f,black);
+            block(0,3.1f,7.71f+p.bolt*2.9f,5.95f,1.03f,1.19f,black);
+            if(quiet)for(int j=0;j<6;j++)tube(.6f,barrel-1-(float)j*1.2f,barrel-1.55f-(float)j*1.2f,2.08f,steel);
+        }
         if(scope){
             for(int j=0;j<2;j++)block(0,5,-2-13*(float)j,2.4f,3,2,black);
             tube(7,4,-28,2.18f,steel);
             tube(7,-20,-30,3.3f,black);
             tube(7,6,-1,2.94f,black);
-            tube(7,6.1f,6,2.37f,(Color){26,78,101,255});
+            tube(7,6.1f,6,2.37f,(Color){24,57,68,243});
+            for(int i=0;i<5;i++){
+                float z=5.8f-(float)i*.56f;
+                tube(7,z,z-.24f,3.02f,i%2?black:steel);
+            }
+            float bolt=-7+8*p.bolt;
+            Vector3 knob=V(6.75f,1.53f+1.91f*p.bolt,bolt);
+            rod(V(1,.15f,bolt),knob,.61f,.48f,steel);
+            oval(knob,1.24f,1.25f,1.24f,black);
+            rod(V(-2,7,-9),V(-4.3f,7,-9),1.56f,1.66f,black);
+            rod(V(-4.3f,7,-9),V(-4.5f,7,-9),1.34f,1.34f,steel);
             tube(7,2,1,3,trim);
             rod(V(0,8,-9),V(0,11,-9),1.64f,1.64f,black);
         }else{
@@ -289,8 +414,8 @@ static void gun(const strike_weapon *w,strike_pose p,bool ct,Color skin,Color tr
                 for(int j=0;j<2;j++)block(0,5,-3-10*(float)j,2,2.5f,1.7f,black);
                 shell(6.4f,-1,-15,1.3f,.6f,steel);
             }
-            block(0,2.7f,muzzle+9,1.6f,4,1.6f,black);
-            block(0,5.3f,muzzle+9,.44f,1.4f,.55f,trim);
+            block(0,2.7f,barrel+9,1.6f,4,1.6f,black);
+            block(0,5.3f,barrel+9,.44f,1.4f,.55f,trim);
         }
     }
     float mag=pistol?2:-14;
@@ -314,10 +439,12 @@ static void gun(const strike_weapon *w,strike_pose p,bool ct,Color skin,Color tr
         tube(0,1.2f,-1.2f,.45f,(Color){214,161,68,255});
         rlPopMatrix();
     }
-    if(!pistol || ct || p.reach>0){
-        float low=pistol?(ct?4:33):0;
-        glove(V(-1-4*p.drop-(pistol?2:0),-4-low*(1-p.reach)-6*p.reach-22*p.drop,
-                (pistol?-3:-30)*(1-p.reach)+mag*p.reach+4*p.drop),true,ct,trim);
+    {
+        Vector3 grip=pistol?V(-1.3f,-9.75f,-.29f):V(-1.13f,-4.35f,scope?-34:-30);
+        grip=Vector3Lerp(grip,V(-12,-19,-12),p.support);
+        if(!scope)grip=Vector3Lerp(grip,V(-4,1.3f,-11+7*p.bolt),p.cycle);
+        grip=Vector3Lerp(grip,V(-1-4*p.drop,-10-22*p.drop,mag+4*p.drop),p.reach);
+        glove(grip,true,ct,trim,0,false);
     }
     if(p.flash>0){
         rod(V(0,.6f,muzzle),V(0,.6f,muzzle-14*p.flash),4*p.flash,0,GOLD);
@@ -327,15 +454,22 @@ static void gun(const strike_weapon *w,strike_pose p,bool ct,Color skin,Color tr
 
 static void render_hand(Shader shader,const strike_weapon *w,strike_pose p,bool ct,float aspect,bool simple)
 {
-    Color skin=ct?(Color){25,104,144,10}:(Color){187,44,31,11};
-    Color trim=ct?(Color){64,205,225,255}:(Color){248,142,38,255};
+    Color skin=ct?(Color){66,79,91,255}:(Color){89,78,66,255};
+    if(w->def.slot==1)skin=(Color){55,62,70,255};
+    if(w->def.zoom_fov>0)skin=(Color){100,114,74,255};
+    if(w->def.melee)skin=(Color){98,124,145,255};
+    Color trim=ct?(Color){98,152,163,255}:(Color){192,123,57,255};
     Color palette[]={{0},{96,112,75,255},{55,61,72,255},{40,84,165,255},
         {165,35,53,255},{218,158,55,255},{173,186,202,255}};
-    if(finish.finish){
+    if(!finish.finish){
+        skin=ct?(Color){25,104,144,255}:(Color){187,44,31,255};
+        trim=ct?(Color){64,205,225,255}:(Color){248,142,38,255};
+    }else if(finish.finish>0 && finish.finish<7){
         skin=palette[finish.finish];
         trim=finish.finish==3?SKYBLUE:finish.finish==4?ORANGE:skin;
     }
-    skin.a=(unsigned char)(255-(finish.finish?finish.finish:ct?10:11)-20*finish.wear);
+    int layer=finish.finish==7?13:finish.finish?finish.finish:ct?10:11;
+    skin.a=(unsigned char)(255-layer-20*finish.wear);
     Matrix proj=rlGetMatrixProjection(),view=rlGetMatrixModelview();
     rlDrawRenderBatchActive();
     rlSetMatrixProjection(MatrixPerspective(hand_fov*DEG2RAD,aspect,1,200));
@@ -344,6 +478,7 @@ static void render_hand(Shader shader,const strike_weapon *w,strike_pose p,bool 
     rlDisableColorBlend();
     BeginShaderMode(shader);
     rlPushMatrix();
+    if(w->def.melee && !simple && !showroom)free_hand(p,ct,trim);
     apply_pose(p);
     if(simple){
         float end=w->def.melee ? -20 : muzzle_end(w);
@@ -355,10 +490,15 @@ static void render_hand(Shader shader,const strike_weapon *w,strike_pose p,bool 
         if(p.flash>0 && !w->def.melee)block(0,.6f,end,3,3,4,WHITE);
     }else if(w->def.melee) {
         skin.a=255;
-        blade(w->def.id,p.spin,skin,trim);
+        blade(w->def.id,p.spin,p.hinge,skin,trim);
     }
     else gun(w,p,ct,skin,trim);
-    if(!showroom && !simple)glove(V(1,w->def.melee?0:-7,1),false,ct,trim);
+    if(!showroom && !simple){
+        bool bolt_action=w->def.zoom_fov>0;
+        Vector3 pos=V(1,w->def.melee?0:-6.45f,1);
+        if(bolt_action)pos=Vector3Lerp(pos,V(5.97f,1.8f,-7+8*p.bolt),p.cycle);
+        glove(pos,false,ct,trim,p.trigger,w->def.melee);
+    }
     rlPopMatrix();
     EndShaderMode();
     rlDrawRenderBatchActive();
