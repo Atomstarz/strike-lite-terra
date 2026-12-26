@@ -1,108 +1,72 @@
-# Build Strike Lite C11 on Linux
+# Сборка для Linux
 
-The C11 core and tests do not require Raylib. The optional desktop prototype requires Raylib 5.x development files.
+[← Главная](README.md)　 /　 [Первый матч](START_RU.md)　 /　 **Сборка**
 
-## 1. Install build tools
+Если в папке уже есть исполняемый файл `strike_lite`, переходи к [запуску](START_RU.md). Ниже — сборка **из исходников** для Linux x86-64 с X11 или XWayland и OpenGL 3.3.
 
-### Ubuntu / Debian / Linux Mint
+## 1. Подготовь систему
+
+**Debian 13 или Ubuntu**
+
 ```bash
 sudo apt update
-sudo apt install build-essential cmake unzip
-# Optional desktop frontend; package availability depends on distro release:
-sudo apt install libraylib-dev
+sudo apt install build-essential cmake git libasound2-dev libx11-dev libxrandr-dev libxi-dev libgl1-mesa-dev libglu1-mesa-dev libxcursor-dev libxinerama-dev
 ```
 
-### Fedora
+<details>
+<summary><b>Arch Linux</b></summary>
+
 ```bash
-sudo dnf install gcc clang cmake make unzip
-# Optional desktop frontend:
-sudo dnf install raylib-devel
+sudo pacman -S --needed base-devel cmake git libx11 libxrandr libxi libxcursor libxinerama mesa alsa-lib
 ```
 
-### Arch Linux / Manjaro
+</details>
+
+Для других дистрибутивов нужны компилятор C11, CMake от 3.16, Git и заголовки X11, OpenGL и ALSA. CMake сначала ищет установленную raylib. Если её нет, параметр `STRIKE_FETCH_RAYLIB=ON` разрешает скачать raylib 5.0 во время настройки проекта.
+
+## 2. Открой проект
+
+Если исходники уже распакованы, открой каталог с `CMakeLists.txt` и папками `app`, `assets`, `src`. Если нужен новый клон, потребуется доступ к приватному репозиторию.
+
 ```bash
-sudo pacman -S --needed base-devel cmake unzip
-# Optional desktop frontend:
-sudo pacman -S --needed raylib
+git clone https://github.com/Atomstarz/strike-lite-terra.git
+cd strike-lite-terra
 ```
 
-### openSUSE
-```bash
-sudo zypper install gcc clang cmake make unzip
-# Optional desktop frontend (package/repository availability varies):
-sudo zypper install raylib-devel
-```
+## 3. Собери клиент и проверь тесты
 
-## 2. Extract the project
+Выполняй команды из корня проекта. Сборка использует два параллельных задания.
 
 ```bash
-cd ~/Downloads
-unzip -o strike_lite_c11_linux_full.zip
-cd strike_lite_c11
-```
-
-## 3. Build and run all tests
-
-```bash
-# Remove the previous failed build directory so CMake regenerates everything.
-rm -rf build
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-  -DSTRIKE_BUILD_RAYLIB_APP=ON -DSTRIKE_FETCH_RAYLIB=ON
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
+  -DBUILD_TESTING=ON -DSTRIKE_BUILD_RAYLIB_APP=ON -DSTRIKE_FETCH_RAYLIB=ON
+cmake --build build --parallel 2
+(cd build && ctest --output-on-failure)
 ```
 
-There are 18 CTest tests. `STRIKE_FETCH_RAYLIB=ON` downloads Raylib 5.0 when it is not installed system-wide (requires internet access and X11/OpenGL development packages). On Linux, CMake defines `_POSIX_C_SOURCE=200809L` and `_DEFAULT_SOURCE` **only for the fetched Raylib target**, so its `timespec`, `nanosleep`, `clock_gettime` and `readlink` declarations remain visible while the game code stays strict C11. If you omit this option and Raylib is not installed, CMake still builds the C11 libraries and tests and prints that the optional desktop app is skipped.
+Убедись, что CMake напечатал `Raylib found: building playable strike_lite desktop app`. Если прошли тесты, но нет `build/strike_lite`, могло собраться только ядро. Проверь сообщения о raylib. При конфликте со старым кешем используй новый каталог `build-terra` вместо `build` во всех командах.
 
-Run individual checks:
+## 4. Войди в матч
 
 ```bash
-ctest --test-dir build -R movement_core --output-on-failure
-ctest --test-dir build -R game_combat --output-on-failure
-ctest --test-dir build -R engine_audio_synthesis --output-on-failure
-ctest --test-dir build -R net_udp_loopback --output-on-failure
+./build/strike_lite --terra ct
 ```
 
-## 4. Run the desktop prototype (requires Raylib)
+Оставь текущей папку проекта, чтобы клиент нашёл `assets`. Для атаки замени `ct` на `t`. [Управление и режимы](START_RU.md)
+
+## Без CMake
+
+Для проверки ядра достаточно компилятора C11 и Bash. На сохранённой Terra скрипт запускает 33 теста. Сам игровой клиент без raylib при этом не создаётся.
 
 ```bash
-./build/strike_lite
+bash tools/check.sh
 ```
 
-The app is currently a functional prototype with primitive 3D geometry, first-person camera, input, movement, bots, weapon firing, HUD, pause and a basic buy panel. Models, viewmodels, full menus and complete original visual/audio parity are still in progress.
-
-## 5. Experimental UDP 1v1 mode (requires Raylib for the app)
-
-Host:
-```bash
-./build/strike_lite --host
-# Or specify a UDP port:
-./build/strike_lite --host 28015
-```
-
-Join:
-```bash
-./build/strike_lite --join 127.0.0.1:27015
-# DNS names are also accepted:
-./build/strike_lite --join example.playit.gg:28015
-```
-
-The UDP library can also be used independently of the desktop app through `Net/net_udp.h`. It exchanges state snapshots and acknowledged shot-visual events using the original SLMP v2 packet format. It is not yet server-authoritative combat and does not provide authentication/encryption. For internet use, configure router/firewall forwarding for the host's UDP port.
-
-## 6. Sanitizer build
+Если есть готовая статическая raylib 5.0, укажи каталог с `include/raylib.h` и `libraylib.a`. Этот способ использовался при проверке сохранённой версии.
 
 ```bash
-cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug \
-  -DCMAKE_C_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' \
-  -DCMAKE_EXE_LINKER_FLAGS='-fsanitize=address,undefined'
-cmake --build build-sanitize --parallel
-ASAN_OPTIONS=detect_leaks=1 ctest --test-dir build-sanitize --output-on-failure
+RAYLIB_DIR=/path/to/raylib bash tools/check.sh
+./build/strike_lite --terra ct
 ```
 
-## 7. Make targets
-
-```bash
-make build
-make test
-make clean
-```
+[Проверки графики и звука](TESTING.md) · [Журнал тестов](docs/TEST_REPORT.md) · [Ограничения](docs/KNOWN_ISSUES.md)

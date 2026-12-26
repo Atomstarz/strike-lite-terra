@@ -1,6 +1,6 @@
 # Git и публикация
 
-Целевой репозиторий — [Atomstarz/strike_lite_C11](https://github.com/Atomstarz/strike_lite_C11). Сначала проверь фактический origin и существующие ветки. Названия ниже описывают согласованный порядок работы. Не предполагай, что ветки уже созданы.
+Целевой репозиторий — [Atomstarz/strike-lite-terra](https://github.com/Atomstarz/strike-lite-terra). Сначала проверь фактический origin и существующие ветки. Названия ниже описывают согласованный порядок работы. Не предполагай, что ветки уже созданы.
 
 | Ветка | Назначение |
 |---|---|
@@ -12,6 +12,23 @@
 | feature/maps | Арены, навигация и редактор |
 | feature/network | Сетевая дуэль и будущий сервер |
 | fix/* | Исправление конкретного дефекта с тестом |
+
+## Возврат к Terra
+
+[Главная](README.md) · [Метка terra-pre-duel](https://github.com/Atomstarz/strike-lite-terra/tree/terra-pre-duel) · [Изменения с момента сохранения](https://github.com/Atomstarz/strike-lite-terra/compare/terra-pre-duel...main)
+
+В исходной Terra коммит `6ff478a` уже содержит карту, руки, оружие и звуки Pulse. Более ранний `f1687fc` содержит только изменения до этапа Terra.
+
+Из корня клона создай отдельную рабочую копию в свободной папке. Текущая ветка и незавершённые правки останутся на месте.
+
+```bash
+git worktree add --detach ../terra-checkpoint terra-pre-duel
+git -C ../terra-checkpoint rev-parse --short HEAD
+```
+
+Если метки в локальном клоне нет, сначала проверь адрес через `git remote get-url origin`. Только для `Atomstarz/strike-lite-terra` выполни `git fetch origin tag terra-pre-duel`. Для архива GitHub без каталога `.git` используй [новый клон](BUILD_LINUX.md).
+
+В соседней папке будут исходники. [Собери клиент](BUILD_LINUX.md) перед запуском. Рабочие деревья используют общий профиль игры, если не изменить [каталог конфигурации](docs/PROFILE_RU.md).
 
 ## Порядок работы
 

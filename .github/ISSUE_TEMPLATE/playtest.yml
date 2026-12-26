@@ -1,0 +1,57 @@
+name: Отчёт после матча
+description: Расскажи, где возникла ошибка или что изменилось по ощущениям.
+title: "[Игра] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Один отчёт — одна ситуация. Начни с короткого заголовка, например «Зум AWP не вернулся после выстрела».
+  - type: dropdown
+    id: area
+    attributes:
+      label: Что проверялось
+      options:
+        - Стрельба и оптика
+        - Движение и подсадки
+        - Звук
+        - Карта и столкновения
+        - Боты и правила матча
+        - Модели и анимации
+        - Меню, магазин и управление
+        - Производительность
+        - Сборка и запуск
+        - Другое
+    validations:
+      required: true
+  - type: input
+    id: scene
+    attributes:
+      label: Где это случилось
+      placeholder: "Terra, атака, выход из арки, АК"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как повторить
+      description: Что ты делал и как часто это происходит?
+      placeholder: "Прохожу под аркой, останавливаюсь у левой стены, приседаю и стреляю."
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Что получилось и чего ты ожидал
+      description: Можно приложить кадр или короткую запись. Убери личные данные из текста и файлов.
+    validations:
+      required: true
+  - type: input
+    id: revision
+    attributes:
+      label: Версия
+      description: В папке с Git выполни git rev-parse --short HEAD. Для готовой сборки напиши название архива.
+      placeholder: "6ff478a"
+  - type: textarea
+    id: setup
+    attributes:
+      label: Система и настройки
+      description: Для просадок FPS укажи разрешение, лимит кадров, видеокарту и число ботов. Для звука укажи устройство вывода.
+      placeholder: "Debian 13, Intel HD 620, 1280×720, лимит 120 FPS, 9 ботов"

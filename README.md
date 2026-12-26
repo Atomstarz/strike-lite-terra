@@ -1,162 +1,49 @@
-# Strike Lite — C11 migration core
+![Strike Lite — Terra. Постер игры](docs/media/terra-cover.webp)
 
-[Запуск, тир, инвентарь, дуэль и публикация на GitHub](START_RU.md)
+<p align="center">
+  <a href="START_RU.md"><img width="32%" src="docs/media/start.svg" alt="Запуск и управление"></a>
+  <a href="docs/TERRA_RU.md"><img width="32%" src="docs/media/guide.svg" alt="Карта Terra и маршруты"></a>
+  <a href="docs/README.md"><img width="32%" src="docs/media/project.svg" alt="Разработка и устройство проекта"></a>
+</p>
 
+**Strike Lite** — тактический шутер от первого лица на C11 для Linux. Сыграй **5 на 5 с ботами** на улицах Terra, отработай остановку на полигоне или сравни отдачу винтовок в тире.
 
-This folder is the clean-C migration of the Strike Lite gameplay core and a small Raylib desktop frontend. Movement, settings, match rules/session, economy, objectives, match runtime, input, player combat, the fixed-step game loop, procedural audio synthesis, and the Linux UDP 1v1 transport are implemented in **ISO C11**. No C++ source files, C++ standard-library dependencies, or GLM dependency are required. The core and tests build without Raylib; the optional desktop target uses Raylib's C API when the library is installed.
+<p align="center">
+  <a href="docs/media/arch.webp"><img width="49%" src="docs/media/arch.webp" alt="Вход в арку со стороны атаки, M4A1-S"></a>
+  <a href="docs/media/tower.webp"><img width="49%" src="docs/media/tower.webp" alt="Центральная башня с позиции у арки, AWP"></a>
+</p>
 
-The Arsenal build adds Russian mouse menus, a 17-item catalog with per-item styles, a practice range and three new arenas. The first-person models and operators are procedural. The C++ asset pipeline and complete audio mix remain unfinished.
+## Первый матч
 
-## What is migrated
+**Исходники GitHub** → [Собрать игру на Linux](BUILD_LINUX.md) · **Готовый архив** → [Запустить готовую сборку](START_RU.md)
 
-- Fixed-tick movement simulation: ground/air acceleration, friction, jump buffering, crouch/crouch-jump, bunnyhopping, jump-throw timing, and movement inaccuracy.
-- Collision interface expressed as C function pointers (`mv_world`) instead of a C++ virtual class.
-- Movement settings load/save using `key=value` configuration files.
-- CS2-style weapon movement speed table.
-- AABB, ray/AABB intersection, view-angle helpers, and deterministic PRNG utilities.
-- Engine settings (`settings.cfg`): all original control, video, audio, crosshair, match, rules, and 1v1 fields; clamping; and backward-compatible version migration.
-- Match rules and session: settings conversion, offline/1v1 defaults, mode-specific round duration, freeze/live/round-end/match-over phases, scoreboard, loss streaks and team reward payouts.
-- Economy: money clamping and rewards, player purchases (weapons, armor, defuse kit), offline team restrictions, plus original bot rifle/armor/kit purchasing decisions.
-- File logger: elapsed-time timestamps, stderr output, file flushing, rotating `game.log` backups, and a C11 atomic lock for thread-safe writes.
-- Weapon catalog and runtime state: built-in definitions, `weapons.cfg` loading with default fallback, recoil patterns, firing, reload, cooldown, equip, inspect, and trick-spin timers.
-- Player core: movement adapter (metres in gameplay / Source units in collision), view and recoil return, crouch camera smoothing, health, movement noise, weapon loadout and switching.
-- Enemy bot core: visible/heard target selection, idle/patrol/chase/attack/dead state machine, path and collision callbacks, burst fire, hit chance, damage response, and body/head ray hitboxes.
-- Level system: dynamic AABB geometry, collision resolution, auto step-up, raycasts, ordered ray-box hits, seeded random open-point sampling, and gameplay metadata.
-- Navigation system: the original 64×64 one-metre grid, blocked-cell generation, nearest-free-cell recovery, A* with no diagonal corner cutting, low-obstacle line checks, path straightening, reusable scratch buffers, and callback adapters for the enemy world.
-- Objective systems: dropped/carried/planted/defused/exploded bomb transitions, planting and defusing timers (including kits), beeps, bomb rewards, Push capture/decay, Base Defense core damage, bot objective holds and original win conditions.
-- Headless match coordinator: map/nav setup, teams and bot roster, original difficulty presets (0.7/1.0/1.35), spawn rotation, round reset/loadout rules, bot buying, bot AI ticks, damage/armor/death handling, kill rewards and objective event forwarding.
-- Eight arenas and a range: Citadel, Depot, Silo, Obelisk, Foundry, Bastion, Freight, Relay and Range, including boxes, materials, atmosphere, spawn points, objective zones, and bot hold positions.
-- Twenty-one standalone C test executables covering movement, settings, match rules/session, logger, weapon/player/enemy, level/maps, A*, economy, objectives/runtime, input, combat, game loop/audio callbacks, procedural sound synthesis, and UDP loopback synchronization/event ACKs.
+Если игра уже собрана, открой терминал в корне проекта. Эта команда сразу отправит тебя в защиту на Terra.
 
-## Build
-
-Requirements: CMake 3.16+ and a C11 compiler (GCC, Clang, or MSVC).
-
-```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
-./build/movement_test
-./build/settings_test
-./build/match_rules_test
-./build/log_test
-./build/weapon_test
-./build/player_test
-./build/enemy_test
-./build/level_test
-./build/nav_test
-./build/economy_test
-./build/match_session_test
-./build/objectives_test
-./build/match_runtime_test
+```bash
+./build/strike_lite --terra ct
 ```
 
-## Optional Raylib desktop app (Linux)
+Для атаки замени `ct` на `t`. В начале раунда нажми <kbd>B</kbd> для покупки, <kbd>Esc</kbd> закроет магазин. Для стрельбы по мишеням запусти игру без аргументов и выбери **Играть → Тренировка стрельбы**.
 
-Install Raylib development files for your distribution (package names vary: commonly `libraylib-dev` on Debian/Ubuntu, `raylib` on Arch, or `raylib-devel` on Fedora). Then configure and build:
+[Управление](docs/BINDINGS_RU.md) · [Команды консоли](docs/CONSOLE_RU.md) · [Полигон 5×5](docs/BOXES_RU.md) · [Где хранятся настройки](docs/PROFILE_RU.md)
 
-```sh
-# Remove a previous failed Raylib build before reconfiguring.
-rm -rf build
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-  -DSTRIKE_BUILD_RAYLIB_APP=ON -DSTRIKE_FETCH_RAYLIB=ON
-cmake --build build --parallel
-./build/strike_lite
-```
+## Две дороги к цели
 
-`STRIKE_FETCH_RAYLIB=ON` makes CMake download Raylib 5.0 if it is not installed system-wide. This requires internet access and the Linux development packages required by GLFW/X11/OpenGL. For fetched Raylib builds on Linux, this CMake project sets the POSIX feature-test macros (`_POSIX_C_SOURCE=200809L` and `_DEFAULT_SOURCE`) on Raylib itself; the game code remains strict C11. To use a system-installed Raylib instead, omit `STRIKE_FETCH_RAYLIB`.
+[![План Terra. Точка A слева за аркой, около 51 м от старта атаки. К B ведёт правая улица, около 55 м.](docs/media/routes.svg)](docs/TERRA_RU.md)
 
-The app uses procedural map materials and team-specific first-person models. Actors use primitive geometry. It includes a basic first-person camera, HUD, pause screen, buy overlay, player movement/combat, procedural sounds and a private LAN duel.
+[Пройти оба маршрута по кадрам из игры](docs/TERRA_RU.md) · [Посмотреть анимацию ножа](docs/TERRA_RU.md#ножи)
 
-### Experimental UDP 1v1 transport
+## За разработкой
 
-On Linux, the POSIX UDP module is built even without Raylib. When the desktop app is available:
+| Что хочется узнать | Куда заглянуть |
+| --- | --- |
+| Что изменилось в игре | [История версий](docs/README.md#что-изменилось) · [Последние коммиты](https://github.com/Atomstarz/strike-lite-terra/commits/main/) |
+| Что проверяем дальше | [План работ](docs/ROADMAP.md) · [Открытые PR](https://github.com/Atomstarz/strike-lite-terra/pulls) |
+| Где лежит код механики | [Путеводитель по модулям](docs/README.md) · [Как обрабатывается выстрел](docs/ARCHITECTURE.md) |
+| Как проверить FPS на ноутбуке | [Замер времени кадра](docs/TERRA_RU.md#производительность) · [Результаты тестов](docs/TEST_REPORT.md#время-кадра-в-terra) |
 
-```sh
-# Host on UDP port 27015 (default)
-./build/strike_lite --host
+**Сохранённая Terra** · [`6ff478a`](https://github.com/Atomstarz/strike-lite-terra/tree/terra-pre-duel) · [Сравнить с текущей версией](https://github.com/Atomstarz/strike-lite-terra/compare/terra-pre-duel...main) · [Открыть исходную версию отдельно](GIT_WORKFLOW.md#возврат-к-terra)
 
-# Or choose a port
-./build/strike_lite --host 28015
+На сохранённой версии прошли **33 теста**. Замеры графики проводились на программном рендерере. Стабильные 60 FPS на Intel HD 620 ещё предстоит проверить. [Известные ограничения](docs/KNOWN_ISSUES.md)
 
-# Join an IPv4 address or DNS name
-./build/strike_lite --join 127.0.0.1:27015
-```
-
-Use identical builds on a trusted LAN only. This practice duel uses Foundry. The host tracks scores and health while peers report their own movement and shot direction. The protocol lacks authentication, encryption, lag compensation and cheat protection. Do not expose this port to the public internet.
-
-If Raylib is not installed, CMake prints a message and builds only the C11 libraries and tests. To explicitly disable the app target use `-DSTRIKE_BUILD_RAYLIB_APP=OFF`.
-
-On Windows with a multi-configuration generator:
-
-```powershell
-cmake -S . -B build
-cmake --build build --config Release
-ctest --test-dir build -C Release --output-on-failure
-```
-
-## C API sketch
-
-```c
-#include "Movement/movement_system.h"
-#include "Movement/weapon_speeds.h"
-
-mv_config config = mv_config_default();
-mv_system movement;
-mv_state player;
-mv_system_init(&movement, &config);
-mv_state_init(&player);
-
-const mv_weapon_speed_def *ak_def = mv_find_weapon_speed("ak47");
-mv_weapon_speed ak = mv_to_weapon_speed(ak_def);
-
-/* Provide `mv_world` callbacks for collision and free-space tests, then call: */
-/* mv_events ev = mv_system_tick(&movement, &player, &input, &ak, false, &world, -1.0f); */
-```
-
-## Navigation and enemy integration
-
-The Nav module owns its scratch buffers and reuses them between path queries. It is intentionally single-threaded, matching the original game implementation. Bind all three enemy world callbacks to the same `strike_nav` context so movement/raycast use its Level and path requests use its A* grid:
-
-```c
-#include "Game/nav.h"
-#include "Game/enemy.h"
-
-strike_nav nav;
-strike_enemy_world world;
-
-if (!strike_nav_init(&nav, &level)) {
-    /* handle allocation or map-build failure */
-}
-world.context = &nav;
-world.raycast = strike_nav_raycast_callback;
-world.move_character = strike_nav_move_callback;
-world.find_path = strike_nav_find_path_callback;
-
-/* Pass &world to strike_enemy_update(...). */
-/* After replacing map geometry in-place, call strike_nav_rebuild(&nav). */
-
-strike_nav_destroy(&nav);
-```
-
-## Layout
-
-- `src/Movement/` — C11 movement model and movement configuration API.
-- `src/Engine/` — C11 settings, match rules/session, logger, input bindings and procedural audio synthesis.
-- `src/Game/` — C11 weapon, player, enemy, economy, level/map, navigation, objectives, match runtime, combat and game loop.
-- `src/Net/` — Linux/POSIX UDP 1v1 transport and protocol-v2 packet serialization.
-- `app/` — optional Raylib C desktop frontend and Raylib audio adapter.
-- `src/Math/` — header-only C math helpers.
-- `tests/` — twenty-one independent test executables for gameplay modules, input/combat/game-loop integration, audio synthesis and UDP loopback.
-- `assets/`, `resources/` — original project resources retained; the current prototype renders procedural surfaces and simplified actors.
-
-## Remaining work for a full game port
-
-1. Replace the prototype renderer with the original model/material/viewmodel pipeline, animation and effects.
-2. Finish original menus, settings/options screens and HUD details.
-3. Complete audio parity (positional mix, occlusion and all gameplay cues).
-4. Make multiplayer authoritative: remote hit validation/application, round ownership, map/rule negotiation, prediction/interpolation, security and reconnect handling.
-5. Add Windows networking/platform support and polished installers/packaging.
-6. Run broader end-to-end gameplay comparisons against the original executable.
-
-The original project and assets are not modified by this migration output.
+**Нашёл проблему в матче?** [Оставить отчёт](https://github.com/Atomstarz/strike-lite-terra/issues/new?template=playtest.yml) · [Посмотреть существующие задачи](https://github.com/Atomstarz/strike-lite-terra/issues)
